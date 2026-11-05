@@ -48,8 +48,9 @@ struct AuthFlowView: View {
             )
         case .onboarding(let email):
             OnboardingView(
-                primaryLabel: "Get started",
+                primaryLabel: "Start training",
                 showsBack: false,
+                showsFootPicker: true,
                 onPrimary: { account.signIn(email) }
             )
         }

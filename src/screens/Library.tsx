@@ -1,6 +1,6 @@
 import { DRILLS } from '../lib/drills';
 
-export function LibraryScreen() {
+export function LibraryScreen({ onStart }: { onStart: (drillId: string) => void }) {
   return (
     <>
       <header>
@@ -49,6 +49,10 @@ export function LibraryScreen() {
               ))}
             </tbody>
           </table>
+
+          <button className="btn primary block" style={{ marginTop: 18 }} onClick={() => onStart(drill.id)}>
+            Start {drill.name}
+          </button>
         </article>
       ))}
     </>

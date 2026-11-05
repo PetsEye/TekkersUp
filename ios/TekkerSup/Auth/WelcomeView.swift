@@ -28,9 +28,9 @@ struct WelcomeView: View {
             }
             Spacer(minLength: Space.xl)
             HStack(spacing: Space.sm) {
-                Button("Play Now", action: onPlay)
+                Button("Log in", action: onPlay)
                     .buttonStyle(.tekker(.ghost, fullWidth: true))
-                Button("Register Now", action: onRegister)
+                Button("Create account", action: onRegister)
                     .buttonStyle(.tekker(.primary, fullWidth: true))
             }
             Button("How TEKKERSUP works", action: onAbout)

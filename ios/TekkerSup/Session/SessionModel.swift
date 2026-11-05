@@ -4,6 +4,7 @@ import SwiftUI
 
 private let shotMatchMs = 3000.0
 private let defaultAspect = 9.0 / 16.0
+private let countdownSeconds = 3
 
 /// Live session state. Camera frames arrive here on the main actor after pose processing.
 @MainActor
@@ -31,6 +32,8 @@ final class SessionModel: ObservableObject {
     @Published private(set) var pose: [Int: Point] = [:]
     @Published private(set) var ballBox: CGRect?
     @Published private(set) var aspect = defaultAspect
+    /// Seconds left before recording starts, so the player can walk from the phone to the ball.
+    @Published private(set) var countdown: Int?
 
     let capture = CameraCapture()
 
@@ -40,6 +43,7 @@ final class SessionModel: ObservableObject {
     private var pendingShots: [Shot] = []
     private var startedAt = Date()
     private var started = false
+    private var countdownTask: Task<Void, Never>?
 
     init(
         drill: Drill,
@@ -90,15 +94,44 @@ final class SessionModel: ObservableObject {
     }
 
     func stop() {
+        countdownTask?.cancel()
         guard started else { return }
         capture.stop()
     }
 
+    var hasUnsavedReps: Bool {
+        recording && !reps.isEmpty
+    }
+
     func toggleSet() {
+        if countdown != nil {
+            countdownTask?.cancel()
+            countdown = nil
+            return
+        }
         if recording {
             endSet()
             return
         }
+        notice = ""
+        calibrating = false
+        posts = []
+        countdown = countdownSeconds
+        countdownTask = Task { [weak self] in
+            for remaining in stride(from: countdownSeconds - 1, through: 0, by: -1) {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, !Task.isCancelled else { return }
+                if remaining == 0 {
+                    self.countdown = nil
+                    self.beginRecording()
+                } else {
+                    self.countdown = remaining
+                }
+            }
+        }
+    }
+
+    private func beginRecording() {
         reps = []
         notice = ""
         pendingShots = []

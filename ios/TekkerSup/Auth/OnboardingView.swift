@@ -3,9 +3,18 @@ import SwiftUI
 struct OnboardingView: View {
     let primaryLabel: String
     let showsBack: Bool
+    var showsFootPicker = false
     let onPrimary: () -> Void
 
+    @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+
+    private let steps: [(title: String, body: String)] = [
+        ("Set up", "Prop your phone 2-3 m away at waist height, side-on, so your whole body is in frame."),
+        ("Train", "Pick a drill and tap Start. After a 3-second countdown, every strike counts as a rep. No buttons between reps."),
+        ("Get your read", "Each set gives you a score, how each angle compared to target, and plain pointers on what to fix next."),
+        ("Track progress", "Every set is saved to your log, so you can see your scores climb over time."),
+    ]
 
     var body: some View {
         Screen {
@@ -16,49 +25,62 @@ struct OnboardingView: View {
 
             BrandMark()
 
-            Eyebrow("Onboarding / Read first", accent: true)
+            Eyebrow("How it works", accent: true)
 
             Headline("Train smarter,\none rep at a time", size: Typo.title, color: Theme.text)
 
-            HStack(alignment: .top, spacing: Space.sm) {
-                Rectangle()
-                    .fill(Theme.neon)
-                    .frame(width: 2)
-                Text("TEKKERSUP is a training companion for soccer players. Prop up your phone, run a drill, and get a clear read on your technique, along with specific things to work on before your next session.")
-                    .font(Typo.font(Typo.body))
-                    .foregroundStyle(Theme.text)
-                    .lineSpacing(Space.xxs)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-
-            OnboardSection(title: "What the app does") {
-                Text("Choose a drill, such as the Power Shot or the Inside-Foot Pass, and place your phone two to three metres away at waist height. TEKKERSUP follows your body through the camera and draws a live skeleton over your image, so you can see exactly what the app is tracking while you train.")
-            }
-
-            OnboardSection(title: "What it measures") {
-                Text("For each drill, the app tracks the angles that matter most for that technique. For a power shot, that means how far your kicking knee bends as you load the leg, how firmly your plant knee holds at contact, how upright your torso stays, and how your arms balance the swing. Every measurement is compared against target ranges written for that drill.")
-            }
-
-            OnboardSection(title: "How reps are counted") {
-                Text("Each strike is one rep. The app watches for your kicking leg to load back and then follow through, and it scores every rep on how many of its measurements landed inside the target range. You do not need to press anything between strikes. Start the set, train, and end it when you are done.")
-            }
-
-            OnboardSection(title: "What you get back") {
-                Text("When a set ends, you receive a report with an overall score, the average value for each measurement, the share of reps that were in range, and a score for every rep. Where a measurement is often out of range, the report gives you a plain pointer on what to change, such as opening your hips or bringing your heel back further. Every session is saved to your log so you can see your progress over time.")
-            }
-
-            OnboardSection(title: "Before your first set") {
-                VStack(alignment: .leading, spacing: Space.xs) {
-                    BulletLine(text: "Film from the side so your kicking leg is clearly visible.")
-                    BulletLine(text: "Keep your whole body in frame, from head to feet.")
-                    BulletLine(text: "Train in good light and avoid standing with a bright window behind you.")
-                    BulletLine(text: "Use a warm-up first, so your first reps are not your strongest.")
+            VStack(spacing: 0) {
+                Rule(weight: 2)
+                ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                    HStack(alignment: .top, spacing: Space.sm) {
+                        Text(String(format: "%02d", index + 1))
+                            .font(Typo.font(Typo.title))
+                            .foregroundStyle(Theme.neon)
+                            .frame(width: 40, alignment: .leading)
+                        VStack(alignment: .leading, spacing: Space.xxs) {
+                            Text(step.title)
+                                .font(Typo.font(Typo.body, .black))
+                                .textCase(.uppercase)
+                                .foregroundStyle(Theme.text)
+                            Text(step.body)
+                                .font(Typo.font(Typo.label))
+                                .foregroundStyle(Theme.body)
+                                .lineSpacing(Space.xxs)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.vertical, Space.md)
+                    Rule(weight: 1, color: Theme.line)
                 }
             }
 
-            OnboardSection(title: "About your data") {
-                Text("Video from your camera is analysed on your device. Your sessions and account are saved on this device for now, so they stay on the phone you trained on. Measurements come from a single camera, which makes them estimates. Treat the pointers as coaching guidance and not as a medical assessment.")
+            if showsFootPicker {
+                OnboardSection(title: "Which is your kicking foot?") {
+                    VStack(alignment: .leading, spacing: Space.sm) {
+                        Text("The app tracks this leg as the striking leg. You can change it any time.")
+                        SideSegment(selection: $store.config.kickingSide)
+                    }
+                }
             }
+
+            DisclosureGroup {
+                Text("Video is analysed on your device and never uploaded. Sessions and your account are saved on this phone. Measurements come from a single camera, so they're estimates. Treat pointers as coaching guidance, not a medical assessment.")
+                    .font(Typo.font(Typo.label))
+                    .foregroundStyle(Theme.muted)
+                    .lineSpacing(Space.xxs)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Space.xs)
+            } label: {
+                Text("About your data")
+                    .font(Typo.font(Typo.label, .black))
+                    .textCase(.uppercase)
+                    .foregroundStyle(Theme.neon)
+            }
+            .tint(Theme.neon)
+            .padding(Space.md)
+            .background(Theme.panel)
+            .overlay(Rectangle().strokeBorder(Theme.line, lineWidth: 1))
 
             Button(primaryLabel, action: onPrimary)
                 .buttonStyle(.tekker(.primary, fullWidth: true))

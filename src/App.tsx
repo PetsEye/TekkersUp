@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { BookOpen, Clock, House, Settings, type LucideIcon } from 'lucide-react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { BookOpen, Clock, Dumbbell, Settings, type LucideIcon } from 'lucide-react';
 import { getDrill } from './lib/drills';
 import { loadConfig, loadSessions, saveConfig, saveSessions, type Config } from './lib/storage';
 import type { SessionRecord } from './lib/analyzer';
@@ -16,16 +16,18 @@ import { currentUser, signOut } from './lib/auth';
 type Tab = 'focus' | 'library' | 'history' | 'config';
 type View =
   | { kind: 'tab'; tab: Tab }
-  | { kind: 'session'; drillId: string }
+  | { kind: 'session'; drillId: string; from: Tab }
   | { kind: 'battle' }
-  | { kind: 'report'; sessionId: string };
+  | { kind: 'report'; sessionId: string; from: Tab };
 
 const NAV: { id: Tab; label: string; icon: LucideIcon }[] = [
-  { id: 'focus', label: 'Focus', icon: House },
+  { id: 'focus', label: 'Train', icon: Dumbbell },
   { id: 'library', label: 'Library', icon: BookOpen },
   { id: 'history', label: 'Log', icon: Clock },
-  { id: 'config', label: 'Config', icon: Settings },
+  { id: 'config', label: 'Settings', icon: Settings },
 ];
+
+const HOME: View = { kind: 'tab', tab: 'focus' };
 
 function Page({ children }: { children: ReactNode }) {
   return (
@@ -35,8 +37,33 @@ function Page({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * Screen state lives in browser history so the phone's back gesture moves between screens
+ * instead of leaving the app.
+ */
+function useHistoryView(): [View, (next: View, opts?: { replace?: boolean }) => void] {
+  const [view, setView] = useState<View>(() => (window.history.state as { view?: View } | null)?.view ?? HOME);
+
+  useEffect(() => {
+    if (!(window.history.state as { view?: View } | null)?.view) window.history.replaceState({ view }, '');
+    const onPop = (e: PopStateEvent) => setView((e.state as { view?: View } | null)?.view ?? HOME);
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const navigate = useCallback((next: View, opts?: { replace?: boolean }) => {
+    if (opts?.replace) window.history.replaceState({ view: next }, '');
+    else window.history.pushState({ view: next }, '');
+    setView(next);
+    window.scrollTo(0, 0);
+  }, []);
+
+  return [view, navigate];
+}
+
 export default function App() {
-  const [view, setView] = useState<View>({ kind: 'tab', tab: 'focus' });
+  const [view, navigate] = useHistoryView();
   const [config, setConfig] = useState<Config>(loadConfig);
   const [sessions, setSessions] = useState<SessionRecord[]>(loadSessions);
   const [user, setUser] = useState<string | null>(currentUser);
@@ -47,13 +74,22 @@ export default function App() {
   if (!user) {
     return (
       <Page>
-        <AuthFlow onAuthed={setUser} />
+        <AuthFlow
+          side={config.kickingSide}
+          onSideChange={(kickingSide) => setConfig((c) => ({ ...c, kickingSide }))}
+          onAuthed={(email) => {
+            setUser(email);
+            navigate(HOME, { replace: true });
+          }}
+        />
       </Page>
     );
   }
 
   const playerName = user.split('@')[0];
-  const goFocus = () => setView({ kind: 'tab', tab: 'focus' });
+  const goTab = (tab: Tab) => navigate({ kind: 'tab', tab });
+  const startDrill = (drillId: string, from: Tab) => navigate({ kind: 'session', drillId, from });
+  const deleteSession = (id: string) => setSessions((prev) => prev.filter((s) => s.id !== id));
 
   if (view.kind === 'session') {
     return (
@@ -63,10 +99,11 @@ export default function App() {
           drill={getDrill(view.drillId)}
           side={config.kickingSide}
           playerName={playerName}
-          onExit={goFocus}
+          onExit={() => goTab(view.from)}
           onFinish={(record) => {
             setSessions((prev) => [record, ...prev]);
-            setView({ kind: 'report', sessionId: record.id });
+            // Replace the camera screen so "back" from the report doesn't reopen the camera.
+            navigate({ kind: 'report', sessionId: record.id, from: view.from }, { replace: true });
           }}
         />
       </Page>
@@ -80,20 +117,26 @@ export default function App() {
           defaultName={playerName}
           side={config.kickingSide}
           onSave={(records) => setSessions((prev) => [...records, ...prev])}
-          onExit={goFocus}
+          onExit={() => goTab('focus')}
         />
       </Page>
     );
   }
 
   const report = view.kind === 'report' ? sessions.find((s) => s.id === view.sessionId) : undefined;
-  if (report) {
+  if (view.kind === 'report' && report) {
     return (
       <Page>
         <ReportScreen
           session={report}
-          onBack={() => setView({ kind: 'tab', tab: 'history' })}
-          onRetry={() => setView({ kind: 'session', drillId: report.drillId })}
+          sessions={sessions}
+          backLabel={view.from === 'history' ? 'Log' : 'Done'}
+          onBack={() => goTab(view.from)}
+          onRetry={() => startDrill(report.drillId, view.from)}
+          onDelete={() => {
+            deleteSession(report.id);
+            navigate({ kind: 'tab', tab: view.from }, { replace: true });
+          }}
         />
       </Page>
     );
@@ -107,17 +150,20 @@ export default function App() {
         {tab === 'focus' && (
           <FocusScreen
             sessions={sessions}
+            playerName={playerName}
             side={config.kickingSide}
-            onStart={(drillId) => setView({ kind: 'session', drillId })}
-            onBattle={() => setView({ kind: 'battle' })}
+            onSideChange={(kickingSide) => setConfig((c) => ({ ...c, kickingSide }))}
+            onStart={(drillId) => startDrill(drillId, 'focus')}
+            onOpenReport={(sessionId) => navigate({ kind: 'report', sessionId, from: 'focus' })}
+            onBattle={() => navigate({ kind: 'battle' })}
           />
         )}
-        {tab === 'library' && <LibraryScreen />}
+        {tab === 'library' && <LibraryScreen onStart={(drillId) => startDrill(drillId, 'library')} />}
         {tab === 'history' && (
           <HistoryScreen
             sessions={sessions}
-            onOpen={(sessionId) => setView({ kind: 'report', sessionId })}
-            onDelete={(sessionId) => setSessions((prev) => prev.filter((s) => s.id !== sessionId))}
+            onOpen={(sessionId) => navigate({ kind: 'report', sessionId, from: 'history' })}
+            onStart={() => goTab('focus')}
           />
         )}
         {tab === 'config' && (
@@ -130,7 +176,7 @@ export default function App() {
             onSignOut={() => {
               signOut();
               setUser(null);
-              setView({ kind: 'tab', tab: 'focus' });
+              navigate(HOME, { replace: true });
             }}
           />
         )}
@@ -141,7 +187,8 @@ export default function App() {
           <button
             key={item.id}
             className={`nav-item${tab === item.id ? ' active' : ''}`}
-            onClick={() => setView({ kind: 'tab', tab: item.id })}
+            aria-current={tab === item.id ? 'page' : undefined}
+            onClick={() => (tab === item.id ? window.scrollTo({ top: 0, behavior: 'smooth' }) : goTab(item.id))}
           >
             <item.icon size={22} strokeWidth={2} />
             {item.label}

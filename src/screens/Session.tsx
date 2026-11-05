@@ -13,6 +13,7 @@ const BONES: [number, number][] = [
 const NEON = '#c6ff3d';
 const WARN = '#ff5d5d';
 const SHOT_MATCH_MS = 3000;
+const COUNTDOWN_S = 3;
 
 interface Props {
   drill: Drill;
@@ -84,6 +85,7 @@ export function SessionScreen({ drill, side, playerName, shotTarget, onFinish, o
   const [goal, setGoal] = useState<Goal | null>(null);
   const [calibrating, setCalibrating] = useState(false);
   const [posts, setPosts] = useState<Point[]>([]);
+  const [countdown, setCountdown] = useState<number | null>(null);
 
   const attachShots = () => {
     let current = repsRef.current;
@@ -202,7 +204,16 @@ export function SessionScreen({ drill, side, playerName, shotTarget, onFinish, o
         raf = requestAnimationFrame(loop);
       } catch (e) {
         if (!stopped) {
-          setError(e instanceof Error ? e.message : 'Could not start the camera.');
+          const name = e instanceof Error ? e.name : '';
+          setError(
+            name === 'NotAllowedError'
+              ? 'Camera access is blocked.'
+              : name === 'NotFoundError'
+                ? 'No camera found on this device.'
+                : e instanceof Error
+                  ? e.message
+                  : 'Could not start the camera.',
+          );
           setStatus('error');
         }
       }
@@ -239,17 +250,41 @@ export function SessionScreen({ drill, side, playerName, shotTarget, onFinish, o
     setCalibrating(false);
   };
 
+  const beginRecording = () => {
+    repsRef.current = [];
+    setReps([]);
+    setNotice('');
+    pendingShotsRef.current = [];
+    trackerRef.current = goalRef.current ? new ShotTracker(goalRef.current) : null;
+    detectorRef.current?.reset();
+    startedRef.current = Date.now();
+    recordingRef.current = true;
+    setRecording(true);
+  };
+
+  // Countdown gives the player time to walk from the phone to the ball.
+  useEffect(() => {
+    if (countdown === null) return;
+    if (countdown === 0) {
+      setCountdown(null);
+      beginRecording();
+      return;
+    }
+    const id = window.setTimeout(() => setCountdown((c) => (c === null ? null : c - 1)), 1000);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [countdown]);
+
   const toggleSet = () => {
+    if (countdown !== null) {
+      setCountdown(null);
+      return;
+    }
     if (!recording) {
-      repsRef.current = [];
-      setReps([]);
       setNotice('');
-      pendingShotsRef.current = [];
-      trackerRef.current = goalRef.current ? new ShotTracker(goalRef.current) : null;
-      detectorRef.current?.reset();
-      startedRef.current = Date.now();
-      recordingRef.current = true;
-      setRecording(true);
+      setCalibrating(false);
+      setPosts([]);
+      setCountdown(COUNTDOWN_S);
       return;
     }
     recordingRef.current = false;
@@ -261,25 +296,55 @@ export function SessionScreen({ drill, side, playerName, shotTarget, onFinish, o
     finishRef.current({ ...buildSession(drill, side, startedRef.current, repsRef.current), playerName });
   };
 
+  const exit = () => {
+    if (recording && repsRef.current.length > 0 && !window.confirm('Leave now? This set will not be saved.')) return;
+    onExit();
+  };
+
   const lastRep = reps[reps.length - 1];
   const lastShot = [...reps].reverse().find((r) => r.shot)?.shot;
 
   return (
     <>
       <div className="session-top">
-        <button className="btn ghost small" onClick={onExit}>
+        <button className="btn ghost small" onClick={exit}>
           ← Exit
         </button>
-        <span className="eyebrow">{drill.name}</span>
+        <span className="eyebrow">
+          {drill.name} / {side === 'right' ? 'Right' : 'Left'} foot
+        </span>
       </div>
 
       <div className="video-wrap" onClick={onVideoTap}>
         <video ref={videoRef} playsInline muted />
         <canvas ref={canvasRef} className="overlay" />
-        {status === 'loading' && <div className="overlay-msg">Loading pose model…</div>}
-        {status === 'error' && <div className="overlay-msg">{error}</div>}
-        {status === 'ready' && !live && <div className="overlay-msg small">Step back. Full body in frame.</div>}
-        {recording && <span className="rec-pill">● REC · {reps.length} reps</span>}
+        {status === 'loading' && <div className="overlay-msg">Starting camera and pose model…</div>}
+        {status === 'error' && (
+          <div className="overlay-msg">
+            <div>
+              {error}
+              <p className="overlay-sub">Check that camera access is allowed for this site, then reload.</p>
+            </div>
+          </div>
+        )}
+        {status === 'ready' && !live && countdown === null && (
+          <div className="overlay-msg small">Step back. Full body in frame.</div>
+        )}
+        {countdown !== null && countdown > 0 && (
+          <div className="countdown" aria-live="assertive">
+            <strong key={countdown}>{countdown}</strong>
+            <span>Get set</span>
+          </div>
+        )}
+        {status === 'ready' && live && !recording && countdown === null && (
+          <span className="ready-pill">● Tracking</span>
+        )}
+        {recording && (
+          <span className="rec-pill">
+            ● REC · {reps.length}
+            {shotTarget ? ` / ${shotTarget}` : ''} reps
+          </span>
+        )}
       </div>
 
       {drill.tracksBall && (
@@ -295,7 +360,7 @@ export function SessionScreen({ drill, side, playerName, shotTarget, onFinish, o
           </span>
           <button
             className="btn ghost small"
-            disabled={status !== 'ready' || recording}
+            disabled={status !== 'ready' || recording || countdown !== null}
             onClick={() => {
               setCalibrating((c) => !c);
               setPosts([]);
@@ -343,10 +408,26 @@ export function SessionScreen({ drill, side, playerName, shotTarget, onFinish, o
       )}
 
       <div className="controls">
-        <button className={`btn block ${recording ? 'danger' : 'primary'}`} disabled={status !== 'ready'} onClick={toggleSet}>
-          {recording ? 'End set' : 'Start set'}
+        <button
+          className={`btn block ${recording || countdown !== null ? 'danger' : 'primary'}`}
+          disabled={status !== 'ready' || calibrating}
+          onClick={toggleSet}
+        >
+          {countdown !== null ? 'Cancel' : recording ? (shotTarget ? 'Stop early' : 'End set') : reps.length ? 'Start new set' : 'Start set'}
         </button>
       </div>
+
+      {!recording && countdown === null && reps.length === 0 && (
+        <details className="setup-tips" open={!live}>
+          <summary>Setup checklist</summary>
+          <ul className="cues">
+            <li>Phone 2–3 m away, waist height, side-on to you.</li>
+            <li>Whole body in frame, head to feet.</li>
+            {drill.tracksBall && <li>Set the goal first if you want shot speed and accuracy.</li>}
+            <li>After you tap Start, you get {COUNTDOWN_S} seconds to get set. Reps count on their own.</li>
+          </ul>
+        </details>
+      )}
     </>
   );
 }

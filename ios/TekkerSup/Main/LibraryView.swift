@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct LibraryView: View {
+    let onStart: (Drill) -> Void
+
     var body: some View {
         Screen {
             VStack(alignment: .leading, spacing: Space.xs) {
@@ -46,6 +48,10 @@ struct LibraryView: View {
                             Rule(weight: 1, color: Theme.line)
                         }
                     }
+
+                    Button("Start \(drill.name)") { onStart(drill) }
+                        .buttonStyle(.tekker(.primary, fullWidth: true))
+                        .padding(.top, Space.sm)
                 }
                 .card()
             }

@@ -3,6 +3,8 @@ import SwiftUI
 struct SessionView: View {
     @StateObject private var model: SessionModel
     let onExit: () -> Void
+    @State private var confirmExit = false
+    @State private var showTips = true
 
     init(
         drill: Drill,
@@ -25,10 +27,12 @@ struct SessionView: View {
     var body: some View {
         Screen {
             HStack(alignment: .center) {
-                Button("← Exit", action: onExit)
-                    .buttonStyle(.tekker(.ghost, small: true))
+                Button("← Exit") {
+                    if model.hasUnsavedReps { confirmExit = true } else { onExit() }
+                }
+                .buttonStyle(.tekker(.ghost, small: true))
                 Spacer()
-                Eyebrow(model.drill.name)
+                Eyebrow("\(model.drill.name) / \(model.side.label) foot")
             }
 
             videoFrame
@@ -55,12 +59,60 @@ struct SessionView: View {
                     .foregroundStyle(Theme.warn)
             }
 
-            Button(model.recording ? "End set" : "Start set", action: model.toggleSet)
-                .buttonStyle(.tekker(model.recording ? .danger : .primary, fullWidth: true))
-                .disabled(model.status != .ready)
+            Button(primaryTitle, action: model.toggleSet)
+                .buttonStyle(.tekker(model.recording || model.countdown != nil ? .danger : .primary, fullWidth: true))
+                .disabled(model.status != .ready || model.calibrating)
+
+            if !model.recording && model.countdown == nil && model.reps.isEmpty {
+                setupTips
+            }
         }
-        .onAppear { model.start() }
-        .onDisappear { model.stop() }
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = true
+            model.start()
+        }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
+            model.stop()
+        }
+        .sensoryFeedback(.impact(weight: .heavy), trigger: model.countdown)
+        .sensoryFeedback(.success, trigger: model.reps.count) { old, new in new > old }
+        .confirmationDialog("Leave now?", isPresented: $confirmExit, titleVisibility: .visible) {
+            Button("Leave without saving", role: .destructive, action: onExit)
+            Button("Keep training", role: .cancel) {}
+        } message: {
+            Text("This set has \(model.reps.count) reps that won't be saved.")
+        }
+    }
+
+    private var primaryTitle: String {
+        if model.countdown != nil { return "Cancel" }
+        if model.recording { return model.shotTarget != nil ? "Stop early" : "End set" }
+        return "Start set"
+    }
+
+    private var setupTips: some View {
+        DisclosureGroup(isExpanded: $showTips) {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                BulletLine(text: "Phone 2-3 m away, waist height, side-on to you.")
+                BulletLine(text: "Whole body in frame, head to feet.")
+                if model.drill.tracksBall {
+                    BulletLine(text: "Set the goal first if you want shot speed and accuracy.")
+                }
+                BulletLine(text: "After you tap Start you get 3 seconds to get set. Reps count on their own.")
+            }
+            .font(Typo.font(Typo.label))
+            .padding(.top, Space.xs)
+        } label: {
+            Text("Setup checklist")
+                .font(Typo.font(Typo.label, .black))
+                .textCase(.uppercase)
+                .foregroundStyle(Theme.neon)
+        }
+        .tint(Theme.neon)
+        .padding(Space.md)
+        .background(Theme.panel)
+        .overlay(Rectangle().strokeBorder(Theme.line, lineWidth: 1))
     }
 
     private var videoFrame: some View {
@@ -81,6 +133,7 @@ struct SessionView: View {
                             ballBox: model.ballBox
                         )
                         statusOverlay
+                        countdownOverlay
                         recPill
                     }
                     .contentShape(Rectangle())
@@ -105,9 +158,30 @@ struct SessionView: View {
         case .failed(let text):
             overlayMessage(text, detail: nil)
         case .ready:
-            if model.live == nil {
+            if model.live == nil && model.countdown == nil {
                 overlayMessage("Step back. Full body in frame.", detail: nil)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var countdownOverlay: some View {
+        if let count = model.countdown {
+            VStack(spacing: Space.xxs) {
+                Text("\(count)")
+                    .font(.system(size: 120, weight: .regular, design: .monospaced))
+                    .foregroundStyle(Theme.neon)
+                    .contentTransition(.numericText(countsDown: true))
+                Text("Get set")
+                    .font(Typo.font(Typo.body, .black))
+                    .textCase(.uppercase)
+                    .tracking(Tracking.wide)
+                    .foregroundStyle(Theme.text)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black.opacity(0.45))
+            .animation(.snappy, value: count)
+            .accessibilityLabel("Starting in \(count)")
         }
     }
 
@@ -134,7 +208,7 @@ struct SessionView: View {
     @ViewBuilder
     private var recPill: some View {
         if model.recording {
-            Text("● REC · \(model.reps.count) reps")
+            Text("● REC · \(model.reps.count)\(model.shotTarget.map { " / \($0)" } ?? "") reps")
                 .font(Typo.font(Typo.micro, .black))
                 .foregroundStyle(Color.black)
                 .padding(.horizontal, Space.xs)
@@ -154,7 +228,7 @@ struct SessionView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button(goalButtonTitle) { model.toggleCalibration() }
                     .buttonStyle(.tekker(.ghost, small: true))
-                    .disabled(model.status != .ready || model.recording)
+                    .disabled(model.status != .ready || model.recording || model.countdown != nil)
             }
             if !model.ballModelInstalled {
                 Text("Ball model not installed: shot speed and accuracy are off")

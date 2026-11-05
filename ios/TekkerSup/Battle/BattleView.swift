@@ -5,7 +5,9 @@ private let battleShots = 2
 struct BattleView: View {
     enum Phase: Hashable {
         case setup
+        case handoffA
         case shooterA
+        case handoffB
         case shooterB
         case result
     }
@@ -21,6 +23,7 @@ struct BattleView: View {
     @State private var nameB = ""
     @State private var recA: SessionRecord?
     @State private var recB: SessionRecord?
+    @State private var confirmQuit = false
 
     init(defaultName: String, side: Side, onSave: @escaping ([SessionRecord]) -> Void, onExit: @escaping () -> Void) {
         self.defaultName = defaultName
@@ -43,21 +46,73 @@ struct BattleView: View {
     }
 
     var body: some View {
-        switch phase {
-        case .setup:
-            setupView
-        case .shooterA:
-            shooterView(name: a, number: 1)
-        case .shooterB:
-            shooterView(name: b, number: 2)
-        case .result:
-            resultView
+        Group {
+            switch phase {
+            case .setup:
+                setupView
+            case .handoffA:
+                handoffView(name: a, number: 1)
+            case .shooterA:
+                shooterView(name: a, number: 1)
+            case .handoffB:
+                handoffView(name: b, number: 2)
+            case .shooterB:
+                shooterView(name: b, number: 2)
+            case .result:
+                resultView
+            }
         }
+        .animation(.default, value: phase)
+        .confirmationDialog("Quit the battle?", isPresented: $confirmQuit, titleVisibility: .visible) {
+            Button("Quit battle", role: .destructive, action: onExit)
+            Button("Keep playing", role: .cancel) {}
+        } message: {
+            Text("Shots taken so far won't be saved.")
+        }
+    }
+
+    private func quit() {
+        if phase == .setup || phase == .result {
+            onExit()
+        } else {
+            confirmQuit = true
+        }
+    }
+
+    private func handoffView(name: String, number: Int) -> some View {
+        VStack(alignment: .leading, spacing: Space.lg) {
+            Spacer()
+            Eyebrow("Shooter \(number) of 2", accent: true)
+            Headline(name)
+            Text(number == 1
+                 ? "\(name), you're up first. Take \(battleShots) \(drill.name.lowercased()) shots."
+                 : "Nice. \(a) is done. Hand the phone to \(name) for \(battleShots) shots.")
+                .foregroundStyle(Theme.body)
+                .lineSpacing(Space.xxs)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("The set stops by itself after \(battleShots) shots.")
+                .font(Typo.font(Typo.label))
+                .foregroundStyle(Theme.muted)
+            Spacer()
+            VStack(spacing: Space.sm) {
+                Button("\(name) is ready") { phase = number == 1 ? .shooterA : .shooterB }
+                    .buttonStyle(.tekker(.primary, fullWidth: true))
+                Button("Quit battle", action: quit)
+                    .buttonStyle(.tekker(.ghost, fullWidth: true))
+            }
+        }
+        .font(Typo.font(Typo.body))
+        .padding(Space.lg)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(Theme.background.ignoresSafeArea())
     }
 
     private var setupView: some View {
         let ready = !a.isEmpty && !b.isEmpty && !namesClash
         return Screen {
+            Button("← Back", action: onExit)
+                .buttonStyle(.tekker(.ghost, small: true))
+
             VStack(alignment: .leading, spacing: Space.xs) {
                 Eyebrow("Battle / \(battleShots) shots each", accent: true)
                 Headline("Head\nto head")
@@ -99,6 +154,8 @@ struct BattleView: View {
                     .fieldBox()
                 TextField("Player 2", text: $nameB)
                     .textFieldStyle(.plain)
+                    .submitLabel(.go)
+                    .onSubmit { if ready { phase = .handoffA } }
                     .fieldBox()
                 if namesClash {
                     Text("Players need different names.")
@@ -108,11 +165,9 @@ struct BattleView: View {
             }
 
             VStack(alignment: .leading, spacing: Space.sm) {
-                Button("Start battle") { phase = .shooterA }
+                Button("Start battle") { phase = .handoffA }
                     .buttonStyle(.tekker(.primary, fullWidth: true))
                     .disabled(!ready)
-                Button("Back", action: onExit)
-                    .buttonStyle(.tekker(.ghost, fullWidth: true))
             }
             .padding(.top, Space.sm)
         }
@@ -144,9 +199,9 @@ struct BattleView: View {
                     shotTarget: battleShots,
                     onFinish: { record in
                         recA = record
-                        phase = .shooterB
+                        phase = .handoffB
                     },
-                    onExit: onExit
+                    onExit: quit
                 )
                 .id(Phase.shooterA)
             } else {
@@ -157,9 +212,10 @@ struct BattleView: View {
                     shotTarget: battleShots,
                     onFinish: { record in
                         recB = record
+                        if let recA { onSave([recA, record]) }
                         phase = .result
                     },
-                    onExit: onExit
+                    onExit: quit
                 )
                 .id(Phase.shooterB)
             }
@@ -173,7 +229,7 @@ struct BattleView: View {
             Screen {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Eyebrow("Result / \(drill.name)", accent: true)
-                    Headline(winner ?? "Draw")
+                    Headline(winner.map { "\($0) wins" } ?? "Draw")
                 }
 
                 Text(winner.map { "\($0) has the better technique over \(battleShots) shots." }
@@ -186,22 +242,21 @@ struct BattleView: View {
                     resultCard(name: b, record: recB, won: winner == b)
                 }
 
-                Text("Ranked by average rep score across both shooters' shots.")
+                Text("Both results are saved to your log.")
                     .font(Typo.font(Typo.label))
                     .foregroundStyle(Theme.muted)
 
                 VStack(alignment: .leading, spacing: Space.sm) {
-                    Button("Save and finish") {
-                        onSave([recA, recB])
-                        onExit()
-                    }
-                    .buttonStyle(.tekker(.primary, fullWidth: true))
                     Button("Rematch") {
                         self.recA = nil
                         self.recB = nil
-                        phase = .setup
+                        phase = .handoffA
                     }
-                    .buttonStyle(.tekker(.ghost, fullWidth: true))
+                    .buttonStyle(.tekker(.primary, fullWidth: true))
+                    Button("Change players or drill") { phase = .setup }
+                        .buttonStyle(.tekker(.ghost, fullWidth: true))
+                    Button("Done", action: onExit)
+                        .buttonStyle(.tekker(.ghost, fullWidth: true))
                 }
                 .padding(.top, Space.sm)
             }

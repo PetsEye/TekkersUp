@@ -2,14 +2,17 @@ import { useState } from 'react';
 import { WelcomeScreen } from './Welcome';
 import { AuthForm } from './AuthForm';
 import { OnboardingScreen } from './Onboarding';
+import type { Side } from '../lib/analyzer';
 
 type Step = 'welcome' | 'login' | 'register' | 'about' | 'onboarding';
 
 interface Props {
+  side: Side;
+  onSideChange: (side: Side) => void;
   onAuthed: (email: string) => void;
 }
 
-export function AuthFlow({ onAuthed }: Props) {
+export function AuthFlow({ side, onSideChange, onAuthed }: Props) {
   const [step, setStep] = useState<Step>('welcome');
   const [newEmail, setNewEmail] = useState('');
 
@@ -28,7 +31,13 @@ export function AuthFlow({ onAuthed }: Props) {
     );
   }
   if (step === 'onboarding') {
-    return <OnboardingScreen primaryLabel="Get started" onPrimary={() => onAuthed(newEmail)} />;
+    return (
+      <OnboardingScreen
+        primaryLabel="Start training"
+        onPrimary={() => onAuthed(newEmail)}
+        footPicker={{ side, onChange: onSideChange }}
+      />
+    );
   }
   return (
     <AuthForm

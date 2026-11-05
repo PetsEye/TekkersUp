@@ -3,6 +3,12 @@ import Foundation
 private let sessionsKey = "tekkersup.sessions"
 private let configKey = "tekkersup.config"
 
+struct DrillProgress {
+    let count: Int
+    let last: Int?
+    let best: Int?
+}
+
 struct Config: Codable, Equatable {
     var kickingSide: Side = .right
 }
@@ -40,6 +46,23 @@ final class AppStore: ObservableObject {
 
     func session(_ id: UUID) -> SessionRecord? {
         sessions.first { $0.id == id }
+    }
+
+    /// Score history for one drill. Sessions are stored newest first.
+    func progress(for drillId: String) -> DrillProgress {
+        let mine = sessions.filter { $0.drillId == drillId }
+        return DrillProgress(count: mine.count, last: mine.first?.score, best: mine.map(\.score).max())
+    }
+
+    /// The session of the same drill and player recorded just before this one.
+    func previous(to session: SessionRecord) -> SessionRecord? {
+        sessions
+            .filter {
+                $0.id != session.id && $0.drillId == session.drillId
+                    && ($0.playerName ?? "") == (session.playerName ?? "")
+                    && $0.startedAt < session.startedAt
+            }
+            .max { $0.startedAt < $1.startedAt }
     }
 
     private func save<T: Encodable>(_ value: T, key: String) {

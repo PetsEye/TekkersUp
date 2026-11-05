@@ -1,10 +1,14 @@
 import { getDrill } from '../lib/drills';
+import { previousSession } from '../lib/progress';
 import type { SessionRecord } from '../lib/analyzer';
 
 interface Props {
   session: SessionRecord;
+  sessions: SessionRecord[];
+  backLabel: string;
   onBack: () => void;
   onRetry: () => void;
+  onDelete: () => void;
 }
 
 function formatDuration(ms: number): string {
@@ -12,22 +16,29 @@ function formatDuration(ms: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
-export function ReportScreen({ session, onBack, onRetry }: Props) {
+export function ReportScreen({ session, sessions, backLabel, onBack, onRetry, onDelete }: Props) {
   const drill = getDrill(session.drillId);
   const shots = session.reps.flatMap((r) => (r.shot ? [r.shot] : []));
   const onTarget = shots.filter((s) => s.onTarget).length;
   const avgSpeed = shots.length ? shots.reduce((sum, s) => sum + s.speedKmh, 0) / shots.length : 0;
+  const prev = previousSession(sessions, session);
+  const delta = prev ? session.score - prev.score : null;
 
   return (
     <>
       <div className="session-top">
         <button className="btn ghost small" onClick={onBack}>
-          ← Log
+          ← {backLabel}
         </button>
-        <span className="eyebrow">Report</span>
+        <span className="eyebrow">
+          Report / {new Date(session.startedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+        </span>
       </div>
 
-      <span className="eyebrow accent-text">{drill.category}</span>
+      <span className="eyebrow accent-text">
+        {drill.category}
+        {session.playerName ? ` / ${session.playerName}` : ''}
+      </span>
       <h1>{drill.name}</h1>
 
       <div className="stats" style={{ marginTop: 20 }}>
@@ -45,6 +56,12 @@ export function ReportScreen({ session, onBack, onRetry }: Props) {
         </div>
       </div>
 
+      {delta !== null && (
+        <p className={`delta ${delta > 0 ? 'up' : delta < 0 ? 'down' : ''}`}>
+          {delta > 0 ? `▲ ${delta}` : delta < 0 ? `▼ ${Math.abs(delta)}` : '='} vs your last {drill.name} ({prev!.score})
+        </p>
+      )}
+
       {session.reps.length === 0 ? (
         <p className="card">
           No reps were detected. Check that the full body is in frame and the striking leg is visible, then try again.
@@ -52,6 +69,15 @@ export function ReportScreen({ session, onBack, onRetry }: Props) {
       ) : (
         <>
           <div className="section-head">
+            <span>Work on next</span>
+          </div>
+          {session.pointers.map((p) => (
+            <p className="pointer" key={p}>
+              {p}
+            </p>
+          ))}
+
+          <div className="section-head" style={{ marginTop: 24 }}>
             <span>Metrics vs target</span>
           </div>
           <table className="metric-table">
@@ -64,35 +90,26 @@ export function ReportScreen({ session, onBack, onRetry }: Props) {
               </tr>
             </thead>
             <tbody>
-              {session.summaries.map((s) => (
-                <tr key={s.key}>
-                  <td>{s.label}</td>
-                  <td className="mono">
-                    {s.avg.toFixed(s.decimals)}
-                    {s.unit}
-                  </td>
-                  <td className="mono accent-text">
-                    {s.min}–{s.max}
-                    {s.unit}
-                  </td>
-                  <td className="mono">{s.inRangePct}%</td>
-                </tr>
-              ))}
+              {session.summaries.map((s) => {
+                const ok = s.avg >= s.min && s.avg <= s.max;
+                return (
+                  <tr key={s.key}>
+                    <td>{s.label}</td>
+                    <td className="mono" style={{ color: ok ? 'var(--neon)' : 'var(--warn)' }}>
+                      {s.avg.toFixed(s.decimals)}
+                      {s.unit}
+                    </td>
+                    <td className="mono muted">
+                      {s.min}–{s.max}
+                      {s.unit}
+                    </td>
+                    <td className="mono">{s.inRangePct}%</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
 
-          <div className="section-head" style={{ marginTop: 24 }}>
-            <span>Pointers</span>
-          </div>
-          {session.pointers.map((p) => (
-            <p className="pointer" key={p}>
-              {p}
-            </p>
-          ))}
-
-          <div className="section-head" style={{ marginTop: 24 }}>
-            <span>Reps</span>
-          </div>
           {shots.length > 0 && (
             <>
               <div className="section-head" style={{ marginTop: 24 }}>
@@ -119,9 +136,12 @@ export function ReportScreen({ session, onBack, onRetry }: Props) {
             </>
           )}
 
+          <div className="section-head" style={{ marginTop: 24 }}>
+            <span>Reps</span>
+          </div>
           <div className="rep-row">
             {session.reps.map((r) => (
-              <div className="rep-chip" key={r.index}>
+              <div className={`rep-chip${r.score >= 75 ? ' good' : ''}`} key={r.index}>
                 <span>#{r.index}</span>
                 <strong className="mono">{r.score}</strong>
                 {r.shot && (
@@ -135,9 +155,22 @@ export function ReportScreen({ session, onBack, onRetry }: Props) {
         </>
       )}
 
-      <button className="btn primary block" style={{ marginTop: 28 }} onClick={onRetry}>
-        Train again
-      </button>
+      <div className="controls stack" style={{ marginTop: 28 }}>
+        <button className="btn primary block" onClick={onRetry}>
+          Train again
+        </button>
+        <button className="btn ghost block" onClick={onBack}>
+          {backLabel === 'Done' ? 'Done' : 'Back to log'}
+        </button>
+        <button
+          className="btn link-danger"
+          onClick={() => {
+            if (window.confirm('Delete this session? This can’t be undone.')) onDelete();
+          }}
+        >
+          Delete session
+        </button>
+      </div>
     </>
   );
 }

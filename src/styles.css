@@ -1042,3 +1042,283 @@ h2 {
   color: var(--muted);
   line-height: 1.4;
 }
+
+/* ---- UX pass: shared bits ---- */
+
+.btn {
+  gap: 6px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.welcome-card {
+  margin-top: 20px;
+  padding: 16px;
+  border: 2px solid var(--neon);
+  background: var(--panel);
+}
+
+.welcome-card p {
+  margin: 8px 0 0;
+  color: #c9c9ce;
+  line-height: 1.55;
+}
+
+.resume {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.resume-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.resume-main strong {
+  font-size: 16px;
+  text-transform: uppercase;
+}
+
+.resume-score {
+  font-size: 22px;
+  color: var(--neon);
+}
+
+.resume-score small {
+  font-size: 11px;
+  color: var(--muted);
+  margin-left: 4px;
+}
+
+.foot-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--neon);
+  background: transparent;
+  color: var(--neon);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-style: normal;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 18px 0 4px;
+  scrollbar-width: none;
+}
+
+.chip {
+  flex: none;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 900;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.chip.active {
+  border-color: var(--neon);
+  color: var(--neon);
+}
+
+.list-row .row-chevron {
+  flex: none;
+  color: var(--muted);
+}
+
+.delta {
+  margin: 12px 0 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.delta.up {
+  color: var(--neon);
+}
+
+.delta.down {
+  color: var(--warn);
+}
+
+.rep-chip.good strong {
+  color: var(--neon);
+}
+
+.link-danger {
+  border: 0;
+  background: none;
+  color: var(--warn);
+  padding: 10px;
+}
+
+/* ---- Session ---- */
+
+.countdown {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.countdown strong {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 120px;
+  line-height: 1;
+  color: var(--neon);
+  animation: count-pop 1s ease-out;
+}
+
+.countdown span {
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+@keyframes count-pop {
+  from {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+  30% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.ready-pill {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 5px 9px;
+  background: var(--neon);
+  color: #000;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.overlay-sub {
+  margin: 10px 0 0;
+  font-size: 13px;
+  font-weight: 400;
+  text-transform: none;
+  color: var(--muted);
+}
+
+.setup-tips,
+.fine-print {
+  margin-top: 16px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 12px 14px;
+}
+
+.setup-tips summary,
+.fine-print summary {
+  cursor: pointer;
+  font-weight: 900;
+  font-size: 13px;
+  text-transform: uppercase;
+  color: var(--neon);
+}
+
+.fine-print p {
+  margin: 10px 0 0;
+  color: var(--muted);
+  line-height: 1.5;
+  font-size: 14px;
+}
+
+/* ---- Battle handoff ---- */
+
+.handoff {
+  min-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.handoff h1 {
+  margin-top: 8px;
+  color: var(--neon);
+}
+
+.handoff .lead {
+  color: #c9c9ce;
+  line-height: 1.6;
+}
+
+/* ---- Onboarding steps ---- */
+
+.steps {
+  list-style: none;
+  margin: 20px 0 0;
+  padding: 0;
+  border-top: 2px solid var(--rule);
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.step-num {
+  color: var(--neon);
+  font-size: 18px;
+}
+
+.steps h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.steps p {
+  margin: 4px 0 0;
+  color: #c9c9ce;
+  line-height: 1.5;
+  font-size: 14px;
+}
+
+.chart {
+  justify-content: flex-end;
+}
+
+.bar-col {
+  max-width: 44px;
+}

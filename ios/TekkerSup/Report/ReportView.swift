@@ -2,9 +2,12 @@ import SwiftUI
 
 struct ReportView: View {
     let session: SessionRecord
+    var backLabel = "Log"
     let onTrainAgain: () -> Void
 
+    @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @State private var confirmDelete = false
 
     private var shots: [RepShot] {
         session.reps.compactMap(\.shot)
@@ -18,15 +21,15 @@ struct ReportView: View {
     var body: some View {
         Screen {
             HStack(alignment: .center) {
-                Button("← Log") { dismiss() }
+                Button("← \(backLabel)") { dismiss() }
                     .buttonStyle(.tekker(.ghost, small: true))
                 Spacer()
-                Eyebrow("Report")
+                Eyebrow("Report / \(session.startedAt.formatted(.dateTime.day().month()))")
             }
 
             VStack(alignment: .leading, spacing: Space.xs) {
                 if let drill = session.drill {
-                    Eyebrow(drill.category, accent: true)
+                    Eyebrow(drill.category + (session.playerName.map { " / \($0)" } ?? ""), accent: true)
                     Headline(drill.name)
                 }
             }
@@ -37,26 +40,69 @@ struct ReportView: View {
                 StatItem("Duration", durationText),
             ])
 
+            if let prev = store.previous(to: session) {
+                deltaLine(prev)
+            }
+
             if session.reps.isEmpty {
                 Text("No reps were detected. Check that the full body is in frame and the striking leg is visible, then try again.")
                     .foregroundStyle(Theme.muted)
                     .lineSpacing(Space.xxs)
                     .card()
             } else {
-                metricsSection
                 pointersSection
+                metricsSection
                 repsSection
             }
 
-            Button("Train again", action: onTrainAgain)
-                .buttonStyle(.tekker(.primary, fullWidth: true))
-                .padding(.top, Space.sm)
+            VStack(spacing: Space.sm) {
+                Button("Train again", action: onTrainAgain)
+                    .buttonStyle(.tekker(.primary, fullWidth: true))
+                Button(backLabel == "Done" ? "Done" : "Back to log") { dismiss() }
+                    .buttonStyle(.tekker(.ghost, fullWidth: true))
+                Button("Delete session", role: .destructive) { confirmDelete = true }
+                    .font(Typo.font(Typo.label, .bold))
+                    .foregroundStyle(Theme.warn)
+                    .buttonStyle(.plain)
+                    .padding(.top, Space.xs)
+            }
+            .padding(.top, Space.sm)
         }
+        .confirmationDialog("Delete this session?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                dismiss()
+                store.delete(session.id)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This can't be undone.")
+        }
+    }
+
+    private func deltaLine(_ prev: SessionRecord) -> some View {
+        let delta = session.score - prev.score
+        let name = session.drill?.name ?? "session"
+        let text: String
+        let color: Color
+        if delta > 0 {
+            text = "▲ \(delta) vs your last \(name) (\(prev.score))"
+            color = Theme.neon
+        } else if delta < 0 {
+            text = "▼ \(-delta) vs your last \(name) (\(prev.score))"
+            color = Theme.warn
+        } else {
+            text = "= your last \(name) (\(prev.score))"
+            color = Theme.muted
+        }
+        return Text(text)
+            .font(Typo.font(Typo.label))
+            .foregroundStyle(color)
     }
 
     private var metricsSection: some View {
         VStack(alignment: .leading, spacing: Space.xs) {
             SectionHead("Metrics vs target")
+                .padding(.top, Space.md)
             HStack {
                 Eyebrow("Metric")
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -75,9 +121,10 @@ struct ReportView: View {
                             .foregroundStyle(Theme.body)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Text(formatValue(summary.avg, decimals: summary.decimals, unit: summary.unit))
+                            .foregroundStyle(summary.avg >= summary.min && summary.avg <= summary.max ? Theme.neon : Theme.warn)
                             .frame(width: 72, alignment: .trailing)
                         Text("\(formatNumber(summary.min))-\(formatNumber(summary.max))\(summary.unit)")
-                            .foregroundStyle(Theme.neon)
+                            .foregroundStyle(Theme.muted)
                             .frame(width: 96, alignment: .trailing)
                         Text("\(summary.inRangePct)%")
                             .frame(width: 72, alignment: .trailing)
@@ -92,8 +139,7 @@ struct ReportView: View {
 
     private var pointersSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionHead("Pointers")
-                .padding(.top, Space.xl)
+            SectionHead("Work on next")
             ForEach(session.pointers, id: \.self) { pointer in
                 VStack(spacing: 0) {
                     (Text("→ ").foregroundStyle(Theme.neon) + Text(pointer).foregroundStyle(Theme.body))
@@ -109,12 +155,9 @@ struct ReportView: View {
 
     private var repsSection: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
-            SectionHead("Reps")
-                .padding(.top, Space.xl)
-
             if !shots.isEmpty {
                 SectionHead("Shots")
-                    .padding(.top, Space.xs)
+                    .padding(.top, Space.xl)
                 let onTarget = shots.filter(\.onTarget).count
                 let average = shots.reduce(0) { $0 + $1.speedKmh } / Double(shots.count)
                 let fastest = shots.map(\.speedKmh).max() ?? 0
@@ -122,6 +165,9 @@ struct ReportView: View {
                 KeyValueRow(label: "Average speed", value: "\(Int(average.rounded())) km/h")
                 KeyValueRow(label: "Fastest shot", value: "\(Int(fastest.rounded())) km/h")
             }
+
+            SectionHead("Reps")
+                .padding(.top, Space.xl)
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: Space.xs, alignment: .leading)], alignment: .leading, spacing: Space.xs) {
                 ForEach(session.reps) { rep in
@@ -138,6 +184,7 @@ struct ReportView: View {
                 .foregroundStyle(Theme.muted)
             Text("\(rep.score)")
                 .font(Typo.font(Typo.label, .black))
+                .foregroundStyle(rep.score >= 75 ? Theme.neon : Theme.text)
             if let shot = rep.shot {
                 Text("\(Int(shot.speedKmh.rounded())) km/h \(shot.onTarget ? "on target" : "off target")")
                     .foregroundStyle(Theme.muted)

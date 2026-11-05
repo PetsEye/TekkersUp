@@ -18,10 +18,10 @@ export function WelcomeScreen({ onLogin, onRegister, onAbout }: Props) {
       </div>
       <div className="auth-actions">
         <button className="btn ghost block" onClick={onLogin}>
-          Play Now
+          Log in
         </button>
         <button className="btn primary block" onClick={onRegister}>
-          Register Now
+          Create account
         </button>
       </div>
       <button className="btn ghost block" onClick={onAbout}>

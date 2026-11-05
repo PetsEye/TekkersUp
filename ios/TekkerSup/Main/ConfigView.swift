@@ -8,23 +8,13 @@ struct ConfigView: View {
     var body: some View {
         Screen {
             VStack(alignment: .leading, spacing: Space.xs) {
-                Eyebrow("Config / Setup")
-                Headline("Setup\nConfig")
+                Eyebrow("Settings / Setup")
+                Headline("Your\nSettings")
             }
-
-            VStack(alignment: .leading, spacing: Space.sm) {
-                Eyebrow("Account", accent: true)
-                Text("Signed in as \(account.user ?? "")")
-                    .foregroundStyle(Theme.body)
-                Button("Sign out") { account.signOut() }
-                    .buttonStyle(.tekker(.ghost, fullWidth: true))
-                    .padding(.top, Space.xs)
-            }
-            .card()
 
             VStack(alignment: .leading, spacing: Space.sm) {
                 Eyebrow("Kicking foot", accent: true)
-                Text("Which leg the analysis tracks as the striking leg.")
+                Text("Which leg the analysis tracks as the striking leg. You can also switch it from the Train tab.")
                     .foregroundStyle(Theme.muted)
                 SideSegment(selection: $store.config.kickingSide)
                     .padding(.top, Space.xs)
@@ -44,7 +34,7 @@ struct ConfigView: View {
 
             VStack(alignment: .leading, spacing: Space.sm) {
                 Eyebrow("Data", accent: true)
-                Text("\(store.sessions.count) session(s) stored on this device.")
+                Text("\(store.sessions.count) \(store.sessions.count == 1 ? "session" : "sessions") stored on this device.")
                     .foregroundStyle(Theme.muted)
                 Button("Clear history") { confirmClear = true }
                     .buttonStyle(.tekker(.danger, fullWidth: true))
@@ -52,9 +42,19 @@ struct ConfigView: View {
                     .padding(.top, Space.xs)
             }
             .card()
+
+            VStack(alignment: .leading, spacing: Space.sm) {
+                Eyebrow("Account", accent: true)
+                Text("Signed in as \(account.user ?? "")")
+                    .foregroundStyle(Theme.body)
+                Button("Sign out") { account.signOut() }
+                    .buttonStyle(.tekker(.ghost, fullWidth: true))
+                    .padding(.top, Space.xs)
+            }
+            .card()
         }
         .confirmationDialog(
-            "Delete all saved sessions on this device?",
+            "Delete all \(store.sessions.count) saved sessions? This can't be undone.",
             isPresented: $confirmClear,
             titleVisibility: .visible
         ) {
@@ -66,7 +66,7 @@ struct ConfigView: View {
     }
 }
 
-private struct SideSegment: View {
+struct SideSegment: View {
     @Binding var selection: Side
 
     var body: some View {

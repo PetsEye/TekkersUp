@@ -2,11 +2,19 @@ import Charts
 import SwiftUI
 
 struct LogView: View {
+    let onStart: () -> Void
+
     @EnvironmentObject private var store: AppStore
     @State private var pendingDelete: UUID?
+    @State private var filter: String?
+
+    private var shown: [SessionRecord] {
+        guard let filter else { return store.sessions }
+        return store.sessions.filter { $0.drillId == filter }
+    }
 
     private var recent: [SessionRecord] {
-        Array(store.sessions.prefix(12).reversed())
+        Array(shown.prefix(12).reversed())
     }
 
     var body: some View {
@@ -16,24 +24,35 @@ struct LogView: View {
                 Headline("Session\nLog")
             }
 
-            if !store.sessions.isEmpty {
-                SectionHead("Progress", trailing: "last \(recent.count)")
-                progressChart
-            }
-
-            SectionHead("Sessions")
             if store.sessions.isEmpty {
-                Text("No sessions yet. Start a drill from Focus to record your first set.")
-                    .foregroundStyle(Theme.muted)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, Space.xl)
-            }
+                emptyState
+            } else {
+                filterChips
 
-            ForEach(store.sessions) { session in
-                sessionRow(session)
+                if !recent.isEmpty {
+                    SectionHead("Progress", trailing: "last \(recent.count)")
+                    progressChart
+                }
+
+                SectionHead("Sessions", trailing: "\(shown.count)")
+                if shown.isEmpty {
+                    Text("No sessions for this drill yet.")
+                        .foregroundStyle(Theme.muted)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, Space.xl)
+                }
+                VStack(spacing: 0) {
+                    ForEach(shown) { session in
+                        sessionRow(session)
+                    }
+                }
+
+                Text("Tip: press and hold a session to delete it.")
+                    .font(Typo.font(Typo.micro))
+                    .foregroundStyle(Theme.muted)
             }
         }
+        .animation(.default, value: filter)
         .confirmationDialog(
             "Delete this session?",
             isPresented: Binding(
@@ -54,13 +73,58 @@ struct LogView: View {
         }
     }
 
+    private var emptyState: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            Eyebrow("Nothing logged yet", accent: true)
+            Text("Every set you finish is saved here with its score, so you can watch your technique improve.")
+                .foregroundStyle(Theme.body)
+                .lineSpacing(Space.xxs)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Pick a drill", action: onStart)
+                .buttonStyle(.tekker(.primary, fullWidth: true))
+                .padding(.top, Space.xs)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Space.md)
+        .background(Theme.panel)
+        .overlay(Rectangle().strokeBorder(Theme.neon, lineWidth: 2))
+    }
+
+    private var filterChips: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: Space.xs) {
+                chip("All", selected: filter == nil) { filter = nil }
+                ForEach(DrillCatalog.all) { drill in
+                    chip(drill.name, selected: filter == drill.id) { filter = drill.id }
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(Typo.font(Typo.micro, .black))
+                .textCase(.uppercase)
+                .foregroundStyle(selected ? Theme.neon : Theme.muted)
+                .padding(.horizontal, Space.sm)
+                .padding(.vertical, Space.xs)
+                .background(Theme.panel)
+                .overlay(Rectangle().strokeBorder(selected ? Theme.neon : Theme.line, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     private var progressChart: some View {
         VStack(spacing: 0) {
             Chart {
                 ForEach(Array(recent.enumerated()), id: \.offset) { index, session in
                     BarMark(
                         x: .value("Session", index),
-                        y: .value("Score", session.score)
+                        y: .value("Score", session.score),
+                        width: .fixed(28)
                     )
                     .foregroundStyle(Theme.neon)
                     .annotation(position: .top) {
@@ -71,6 +135,7 @@ struct LogView: View {
                 }
             }
             .chartYScale(domain: 0...100)
+            .chartXScale(domain: -0.5...11.5)
             .chartXAxis(.hidden)
             .chartYAxis(.hidden)
             .frame(height: 200)
@@ -81,33 +146,33 @@ struct LogView: View {
 
     private func sessionRow(_ session: SessionRecord) -> some View {
         let title = (session.drill?.name ?? "Drill") + (session.playerName.map { " / \($0)" } ?? "")
-        return VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: Space.sm) {
-                NavigationLink(value: session.id) {
-                    HStack(alignment: .center, spacing: Space.sm) {
-                        VStack(alignment: .leading, spacing: Space.xs) {
-                            Eyebrow(title, accent: true)
-                            Text("\(session.startedAt.formatted(date: .abbreviated, time: .shortened)) / \(session.reps.count) reps")
-                                .font(Typo.font(Typo.micro))
-                                .foregroundStyle(Theme.muted)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        Text("\(session.score)")
-                            .font(Typo.font(Typo.title))
-                            .foregroundStyle(Theme.neon)
-                            .contentTransition(.numericText())
+        return NavigationLink(value: session.id) {
+            VStack(spacing: 0) {
+                HStack(alignment: .center, spacing: Space.sm) {
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        Eyebrow(title, accent: true)
+                        Text("\(session.startedAt.formatted(date: .abbreviated, time: .shortened)) / \(session.reps.count) reps")
+                            .font(Typo.font(Typo.micro))
+                            .foregroundStyle(Theme.muted)
                     }
-                    .contentShape(Rectangle())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Text("\(session.score)")
+                        .font(Typo.font(Typo.title))
+                        .foregroundStyle(Theme.neon)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Theme.muted)
                 }
-                .buttonStyle(.plain)
-
-                Button("Delete") {
-                    pendingDelete = session.id
-                }
-                .buttonStyle(.tekker(.ghost, small: true))
+                .padding(.vertical, Space.md)
+                ListDivider()
             }
-            .padding(.vertical, Space.md)
-            ListDivider()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button("Delete session", systemImage: "trash", role: .destructive) {
+                pendingDelete = session.id
+            }
         }
     }
 }

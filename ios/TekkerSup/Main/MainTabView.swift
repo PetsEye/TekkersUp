@@ -8,12 +8,12 @@ enum MainTab: Hashable {
 }
 
 enum SessionCover: Identifiable {
-    case solo(Drill)
+    case solo(Drill, from: MainTab)
     case battle
 
     var id: String {
         switch self {
-        case .solo(let drill): return "solo-\(drill.id)"
+        case .solo(let drill, _): return "solo-\(drill.id)"
         case .battle: return "battle"
         }
     }
@@ -24,38 +24,34 @@ struct MainTabView: View {
     @EnvironmentObject private var store: AppStore
 
     @State private var tab: MainTab = .focus
+    @State private var focusPath: [UUID] = []
+    @State private var libraryPath: [UUID] = []
     @State private var logPath: [UUID] = []
     @State private var cover: SessionCover?
 
     var body: some View {
         TabView(selection: $tab) {
-            NavigationStack {
+            NavigationStack(path: $focusPath) {
                 FocusView(
-                    onStart: { drill in cover = .solo(drill) },
+                    onStart: { drill in cover = .solo(drill, from: .focus) },
+                    onOpenReport: { id in focusPath = [id] },
                     onBattle: { cover = .battle }
                 )
+                .navigationDestination(for: UUID.self) { id in report(id, from: .focus) }
             }
-            .tabItem { Label("Focus", systemImage: "house") }
+            .tabItem { Label("Train", systemImage: "figure.soccer") }
             .tag(MainTab.focus)
 
-            NavigationStack {
-                LibraryView()
+            NavigationStack(path: $libraryPath) {
+                LibraryView(onStart: { drill in cover = .solo(drill, from: .library) })
+                    .navigationDestination(for: UUID.self) { id in report(id, from: .library) }
             }
             .tabItem { Label("Library", systemImage: "book") }
             .tag(MainTab.library)
 
             NavigationStack(path: $logPath) {
-                LogView()
-                    .navigationDestination(for: UUID.self) { id in
-                        if let session = store.session(id), let drill = session.drill {
-                            ReportView(
-                                session: session,
-                                onTrainAgain: { cover = .solo(drill) }
-                            )
-                        } else {
-                            EmptyView()
-                        }
-                    }
+                LogView(onStart: { tab = .focus })
+                    .navigationDestination(for: UUID.self) { id in report(id, from: .log) }
             }
             .tabItem { Label("Log", systemImage: "clock") }
             .tag(MainTab.log)
@@ -63,12 +59,12 @@ struct MainTabView: View {
             NavigationStack {
                 ConfigView()
             }
-            .tabItem { Label("Config", systemImage: "gearshape") }
+            .tabItem { Label("Settings", systemImage: "gearshape") }
             .tag(MainTab.config)
         }
         .fullScreenCover(item: $cover) { active in
             switch active {
-            case .solo(let drill):
+            case .solo(let drill, let origin):
                 SessionView(
                     drill: drill,
                     side: store.config.kickingSide,
@@ -76,8 +72,8 @@ struct MainTabView: View {
                     onFinish: { record in
                         store.add([record])
                         self.cover = nil
-                        logPath = [record.id]
-                        tab = .log
+                        // Open the report on the tab the set was started from.
+                        setPath([record.id], for: origin)
                     },
                     onExit: { self.cover = nil }
                 )
@@ -89,6 +85,27 @@ struct MainTabView: View {
                     onExit: { self.cover = nil }
                 )
             }
+        }
+    }
+
+    @ViewBuilder
+    private func report(_ id: UUID, from origin: MainTab) -> some View {
+        if let session = store.session(id), let drill = session.drill {
+            ReportView(
+                session: session,
+                backLabel: origin == .log ? "Log" : "Done",
+                onTrainAgain: { cover = .solo(drill, from: origin) }
+            )
+        } else {
+            EmptyView()
+        }
+    }
+
+    private func setPath(_ path: [UUID], for origin: MainTab) {
+        switch origin {
+        case .library: libraryPath = path
+        case .log: logPath = path
+        default: focusPath = path
         }
     }
 }

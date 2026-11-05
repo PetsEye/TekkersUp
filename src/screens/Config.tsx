@@ -10,38 +10,35 @@ interface Props {
   onSignOut: () => void;
 }
 
-export function ConfigScreen({ config, onChange, onClear, sessionCount, email, onSignOut }: Props) {
-  const setSide = (kickingSide: Side) => onChange({ ...config, kickingSide });
+export function SideToggle({ side, onChange }: { side: Side; onChange: (side: Side) => void }) {
+  return (
+    <div className="seg" role="radiogroup" aria-label="Kicking foot">
+      {(['right', 'left'] as const).map((s) => (
+        <button key={s} role="radio" aria-checked={side === s} className={side === s ? 'active' : ''} onClick={() => onChange(s)}>
+          {s === 'right' ? 'Right' : 'Left'}
+        </button>
+      ))}
+    </div>
+  );
+}
 
+export function ConfigScreen({ config, onChange, onClear, sessionCount, email, onSignOut }: Props) {
   return (
     <>
       <header>
-        <span className="eyebrow">Config / Setup</span>
+        <span className="eyebrow">Settings / Setup</span>
         <h1>
-          Setup
+          Your
           <br />
-          Config
+          Settings
         </h1>
       </header>
 
       <div className="card">
-        <span className="eyebrow accent-text">Account</span>
-        <p>Signed in as {email}</p>
-        <button className="btn ghost block" style={{ marginTop: 14 }} onClick={onSignOut}>
-          Sign out
-        </button>
-      </div>
-
-      <div className="card">
         <span className="eyebrow accent-text">Kicking foot</span>
-        <p>Which leg the analysis tracks as the striking leg.</p>
-        <div className="seg" style={{ marginTop: 14 }}>
-          <button className={config.kickingSide === 'right' ? 'active' : ''} onClick={() => setSide('right')}>
-            Right
-          </button>
-          <button className={config.kickingSide === 'left' ? 'active' : ''} onClick={() => setSide('left')}>
-            Left
-          </button>
+        <p>Which leg the analysis tracks as the striking leg. You can also switch it from the Train screen.</p>
+        <div style={{ marginTop: 14 }}>
+          <SideToggle side={config.kickingSide} onChange={(kickingSide) => onChange({ ...config, kickingSide })} />
         </div>
       </div>
 
@@ -57,16 +54,26 @@ export function ConfigScreen({ config, onChange, onClear, sessionCount, email, o
 
       <div className="card">
         <span className="eyebrow accent-text">Data</span>
-        <p>{sessionCount} session(s) stored on this device.</p>
+        <p>
+          {sessionCount} {sessionCount === 1 ? 'session' : 'sessions'} stored on this device.
+        </p>
         <button
           className="btn danger block"
           style={{ marginTop: 14 }}
           disabled={sessionCount === 0}
           onClick={() => {
-            if (window.confirm('Delete all saved sessions on this device?')) onClear();
+            if (window.confirm(`Delete all ${sessionCount} saved sessions on this device? This can't be undone.`)) onClear();
           }}
         >
           Clear history
+        </button>
+      </div>
+
+      <div className="card">
+        <span className="eyebrow accent-text">Account</span>
+        <p>Signed in as {email}</p>
+        <button className="btn ghost block" style={{ marginTop: 14 }} onClick={onSignOut}>
+          Sign out
         </button>
       </div>
     </>
