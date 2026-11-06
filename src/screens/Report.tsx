@@ -1,6 +1,12 @@
+import { useEffect, useState } from 'react';
+
+// Sessions with a coach request in flight. Module-level so a remount (or React StrictMode) doesn't pay twice.
+const pending = new Map<string, Promise<CoachNote>>();
+import { Sparkles } from 'lucide-react';
 import { getDrill } from '../lib/drills';
 import { previousSession } from '../lib/progress';
-import type { SessionRecord } from '../lib/analyzer';
+import { fetchCoachNote } from '../lib/coach';
+import type { CoachNote, SessionRecord } from '../lib/analyzer';
 
 interface Props {
   session: SessionRecord;
@@ -9,6 +15,79 @@ interface Props {
   onBack: () => void;
   onRetry: () => void;
   onDelete: () => void;
+  onCoach: (note: CoachNote) => void;
+}
+
+function CoachCard({
+  session,
+  sessions,
+  onCoach,
+}: {
+  session: SessionRecord;
+  sessions: SessionRecord[];
+  onCoach: (note: CoachNote) => void;
+}) {
+  const [state, setState] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [error, setError] = useState('');
+  const note = session.coach;
+
+  const load = () => {
+    setState('loading');
+    let request = pending.get(session.id);
+    if (!request) {
+      request = fetchCoachNote(session, sessions).finally(() => pending.delete(session.id));
+      pending.set(session.id, request);
+    }
+    request
+      .then((n) => {
+        onCoach(n);
+        setState('idle');
+      })
+      .catch((e: unknown) => {
+        setError(e instanceof Error ? e.message : 'Coach unavailable');
+        setState('error');
+      });
+  };
+
+  // Generate once per session; the note is saved with it afterwards.
+  useEffect(() => {
+    if (!note && session.reps.length > 0) load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.id]);
+
+  if (session.reps.length === 0) return null;
+
+  return (
+    <section className="coach-card" aria-live="polite">
+      <span className="eyebrow accent-text">
+        <Sparkles size={12} /> AI coach
+      </span>
+      {note ? (
+        <>
+          <h3>{note.headline}</h3>
+          <p className="coach-focus">{note.focus}</p>
+          <p>{note.why}</p>
+          <p className="coach-next">
+            <strong>Next set:</strong> {note.nextSet}
+          </p>
+        </>
+      ) : state === 'error' ? (
+        <>
+          <p>{error}. The pointers below still apply.</p>
+          <button className="btn ghost small" style={{ marginTop: 10 }} onClick={load}>
+            Try again
+          </button>
+        </>
+      ) : (
+        <div className="coach-loading">
+          <span />
+          <span />
+          <span />
+          <p>Reading your set…</p>
+        </div>
+      )}
+    </section>
+  );
 }
 
 function formatDuration(ms: number): string {
@@ -16,7 +95,7 @@ function formatDuration(ms: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
-export function ReportScreen({ session, sessions, backLabel, onBack, onRetry, onDelete }: Props) {
+export function ReportScreen({ session, sessions, backLabel, onBack, onRetry, onDelete, onCoach }: Props) {
   const drill = getDrill(session.drillId);
   const shots = session.reps.flatMap((r) => (r.shot ? [r.shot] : []));
   const onTarget = shots.filter((s) => s.onTarget).length;
@@ -61,6 +140,8 @@ export function ReportScreen({ session, sessions, backLabel, onBack, onRetry, on
           {delta > 0 ? `▲ ${delta}` : delta < 0 ? `▼ ${Math.abs(delta)}` : '='} vs your last {drill.name} ({prev!.score})
         </p>
       )}
+
+      <CoachCard key={session.id} session={session} sessions={sessions} onCoach={onCoach} />
 
       {session.reps.length === 0 ? (
         <p className="card">

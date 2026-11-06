@@ -1,0 +1,8 @@
+name = "tekkersup-coach"
+main = "worker.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Set the key as a secret, never here:
+#   npx wrangler secret put ANTHROPIC_API_KEY
+# Optional: [vars] COACH_MODEL = "claude-sonnet-5-5"

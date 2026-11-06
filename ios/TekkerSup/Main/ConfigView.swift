@@ -22,6 +22,20 @@ struct ConfigView: View {
             .card()
 
             VStack(alignment: .leading, spacing: Space.sm) {
+                Eyebrow("Spoken cues", accent: true)
+                Text("Hear the countdown and a short cue after each rep, so you don't have to look at the screen.")
+                    .foregroundStyle(Theme.muted)
+                Toggle(isOn: $store.config.voiceCues) {
+                    Text(store.config.voiceCues ? "On" : "Off")
+                        .font(Typo.font(Typo.label, .black))
+                        .textCase(.uppercase)
+                }
+                .tint(Theme.neon)
+                .padding(.top, Space.xs)
+            }
+            .card()
+
+            VStack(alignment: .leading, spacing: Space.sm) {
                 Eyebrow("Camera setup", accent: true)
                 VStack(alignment: .leading, spacing: Space.xs) {
                     BulletLine(text: "Prop the phone 2-3 m away at waist height.")

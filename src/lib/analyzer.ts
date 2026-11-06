@@ -36,6 +36,14 @@ export interface MetricSummary {
   inRangePct: number;
 }
 
+/** AI coaching note from /api/coach, saved with the session so it's generated once. */
+export interface CoachNote {
+  headline: string;
+  focus: string;
+  why: string;
+  nextSet: string;
+}
+
 export interface SessionRecord {
   id: string;
   drillId: string;
@@ -47,6 +55,7 @@ export interface SessionRecord {
   summaries: MetricSummary[];
   pointers: string[];
   playerName?: string;
+  coach?: CoachNote;
 }
 
 const JOINTS = {

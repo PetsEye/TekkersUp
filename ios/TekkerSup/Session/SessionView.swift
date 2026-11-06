@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SessionView: View {
     @StateObject private var model: SessionModel
+    @EnvironmentObject private var store: AppStore
     let onExit: () -> Void
     @State private var confirmExit = false
     @State private var showTips = true
@@ -33,6 +34,17 @@ struct SessionView: View {
                 .buttonStyle(.tekker(.ghost, small: true))
                 Spacer()
                 Eyebrow("\(model.drill.name) / \(model.side.label) foot")
+                Button {
+                    store.config.voiceCues.toggle()
+                } label: {
+                    Image(systemName: store.config.voiceCues ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(store.config.voiceCues ? Theme.neon : Theme.muted)
+                        .frame(width: 32, height: 32)
+                        .overlay(Rectangle().strokeBorder(store.config.voiceCues ? Theme.neon : Theme.line, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(store.config.voiceCues ? "Mute spoken cues" : "Turn on spoken cues")
             }
 
             videoFrame
@@ -69,8 +81,10 @@ struct SessionView: View {
         }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
+            model.setVoice(store.config.voiceCues)
             model.start()
         }
+        .onChange(of: store.config.voiceCues) { _, on in model.setVoice(on) }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
             model.stop()

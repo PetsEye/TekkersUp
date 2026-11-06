@@ -5,9 +5,11 @@ const CONFIG_KEY = 'tekkersup.config';
 
 export interface Config {
   kickingSide: Side;
+  /** Speak the countdown and a short cue after each rep. */
+  voiceCues: boolean;
 }
 
-const DEFAULT_CONFIG: Config = { kickingSide: 'right' };
+const DEFAULT_CONFIG: Config = { kickingSide: 'right', voiceCues: true };
 
 export function loadSessions(): SessionRecord[] {
   try {

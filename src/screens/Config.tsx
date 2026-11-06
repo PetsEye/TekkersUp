@@ -43,6 +43,24 @@ export function ConfigScreen({ config, onChange, onClear, sessionCount, email, o
       </div>
 
       <div className="card">
+        <span className="eyebrow accent-text">Spoken cues</span>
+        <p>Hear the countdown and a short cue after each rep, so you don't have to look at the screen.</p>
+        <div className="seg" style={{ marginTop: 14 }} role="radiogroup" aria-label="Spoken cues">
+          {[true, false].map((on) => (
+            <button
+              key={String(on)}
+              role="radio"
+              aria-checked={config.voiceCues === on}
+              className={config.voiceCues === on ? 'active' : ''}
+              onClick={() => onChange({ ...config, voiceCues: on })}
+            >
+              {on ? 'On' : 'Off'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="card">
         <span className="eyebrow accent-text">Camera setup</span>
         <ul className="cues">
           <li>Prop the phone 2–3 m away at waist height.</li>

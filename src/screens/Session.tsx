@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { Volume2, VolumeX } from 'lucide-react';
 import type { NormalizedLandmark, ObjectDetector, PoseLandmarker } from '@mediapipe/tasks-vision';
 import { buildSession, liveValue, measureFrame, RepDetector, type FrameMetrics, type RepResult, type Side, type SessionRecord } from '../lib/analyzer';
 import type { Drill } from '../lib/drills';
 import { createBallDetector, createPoseLandmarker } from '../lib/pose';
 import { goalFromPosts, ShotTracker, type Goal, type Shot } from '../lib/ball';
 import type { Point } from '../lib/geometry';
+import { repCue, speak, stopSpeaking } from '../lib/voice';
 
 const BONES: [number, number][] = [
   [11, 12], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28],
@@ -20,6 +22,8 @@ interface Props {
   side: Side;
   playerName?: string;
   shotTarget?: number;
+  voice: boolean;
+  onVoiceChange: (on: boolean) => void;
   onFinish: (session: SessionRecord) => void;
   onExit: () => void;
 }
@@ -63,7 +67,9 @@ function drawBall(ctx: CanvasRenderingContext2D, box: { originX: number; originY
   ctx.restore();
 }
 
-export function SessionScreen({ drill, side, playerName, shotTarget, onFinish, onExit }: Props) {
+export function SessionScreen({ drill, side, playerName, shotTarget, voice, onVoiceChange, onFinish, onExit }: Props) {
+  const voiceRef = useRef(voice);
+  voiceRef.current = voice;
   const finishRef = useRef(onFinish);
   finishRef.current = onFinish;
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -144,6 +150,7 @@ export function SessionScreen({ drill, side, playerName, shotTarget, onFinish, o
           if (rep) {
             repsRef.current = [...repsRef.current, { ...rep, t: performance.now() }];
             setReps(repsRef.current);
+            speak(repCue(rep, drill), voiceRef.current);
             attachShots();
           }
         }
@@ -164,6 +171,7 @@ export function SessionScreen({ drill, side, playerName, shotTarget, onFinish, o
         if (shotTarget && recordingRef.current && repsRef.current.length >= shotTarget) {
           recordingRef.current = false;
           setRecording(false);
+          speak('Set complete.', voiceRef.current);
           finishRef.current({
             ...buildSession(drill, side, startedRef.current, repsRef.current),
             playerName,
@@ -221,6 +229,7 @@ export function SessionScreen({ drill, side, playerName, shotTarget, onFinish, o
 
     return () => {
       stopped = true;
+      stopSpeaking();
       cancelAnimationFrame(raf);
       stream?.getTracks().forEach((t) => t.stop());
       landmarker?.close();
@@ -267,9 +276,11 @@ export function SessionScreen({ drill, side, playerName, shotTarget, onFinish, o
     if (countdown === null) return;
     if (countdown === 0) {
       setCountdown(null);
+      speak('Go.', voiceRef.current);
       beginRecording();
       return;
     }
+    speak(String(countdown), voiceRef.current);
     const id = window.setTimeout(() => setCountdown((c) => (c === null ? null : c - 1)), 1000);
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -293,6 +304,7 @@ export function SessionScreen({ drill, side, playerName, shotTarget, onFinish, o
       setNotice('No reps detected. Check framing and try again.');
       return;
     }
+    speak('Set complete.', voiceRef.current);
     finishRef.current({ ...buildSession(drill, side, startedRef.current, repsRef.current), playerName });
   };
 
@@ -310,8 +322,21 @@ export function SessionScreen({ drill, side, playerName, shotTarget, onFinish, o
         <button className="btn ghost small" onClick={exit}>
           ← Exit
         </button>
-        <span className="eyebrow">
-          {drill.name} / {side === 'right' ? 'Right' : 'Left'} foot
+        <span className="session-top-right">
+          <span className="eyebrow">
+            {drill.name} / {side === 'right' ? 'Right' : 'Left'} foot
+          </span>
+          <button
+            className={`voice-toggle${voice ? ' on' : ''}`}
+            onClick={() => {
+              if (voice) stopSpeaking();
+              onVoiceChange(!voice);
+            }}
+            aria-pressed={voice}
+            aria-label={voice ? 'Mute spoken cues' : 'Turn on spoken cues'}
+          >
+            {voice ? <Volume2 size={16} /> : <VolumeX size={16} />}
+          </button>
         </span>
       </div>
 

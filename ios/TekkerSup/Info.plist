@@ -20,6 +20,13 @@
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>CoachAPIURL</key>
+	<string>http://localhost:5173/api/coach</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>TEKKERSUP uses the camera to track your body and the ball during drills.</string>
 	<key>UILaunchScreen</key>

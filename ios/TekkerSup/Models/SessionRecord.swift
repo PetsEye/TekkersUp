@@ -39,6 +39,14 @@ struct MetricSummary: Codable, Identifiable, Hashable {
     var id: MetricKey { key }
 }
 
+/// AI coaching note from /api/coach, saved with the session so it's generated once.
+struct CoachNote: Codable, Hashable {
+    var headline: String
+    var focus: String
+    var why: String
+    var nextSet: String
+}
+
 struct SessionRecord: Codable, Identifiable, Hashable {
     var id: UUID
     var drillId: String
@@ -50,6 +58,7 @@ struct SessionRecord: Codable, Identifiable, Hashable {
     var summaries: [MetricSummary]
     var pointers: [String]
     var playerName: String?
+    var coach: CoachNote?
 
     var drill: Drill? {
         Drill.find(drillId)

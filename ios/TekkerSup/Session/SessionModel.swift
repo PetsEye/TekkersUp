@@ -34,6 +34,10 @@ final class SessionModel: ObservableObject {
     @Published private(set) var aspect = defaultAspect
     /// Seconds left before recording starts, so the player can walk from the phone to the ball.
     @Published private(set) var countdown: Int?
+    /// Spoken cues; the view keeps this in sync with the user's setting.
+    var voiceCues = true
+    private let speech = AVSpeechSynthesizer()
+    private var audioConfigured = false
 
     let capture = CameraCapture()
 
@@ -95,6 +99,7 @@ final class SessionModel: ObservableObject {
 
     func stop() {
         countdownTask?.cancel()
+        speech.stopSpeaking(at: .immediate)
         guard started else { return }
         capture.stop()
     }
@@ -117,15 +122,18 @@ final class SessionModel: ObservableObject {
         calibrating = false
         posts = []
         countdown = countdownSeconds
+        say("\(countdownSeconds)")
         countdownTask = Task { [weak self] in
             for remaining in stride(from: countdownSeconds - 1, through: 0, by: -1) {
                 try? await Task.sleep(for: .seconds(1))
                 guard let self, !Task.isCancelled else { return }
                 if remaining == 0 {
                     self.countdown = nil
+                    self.say("Go.")
                     self.beginRecording()
                 } else {
                     self.countdown = remaining
+                    self.say("\(remaining)")
                 }
             }
         }
@@ -169,6 +177,7 @@ final class SessionModel: ObservableObject {
         if recording, var rep = detector.push(metrics) {
             rep.t = frame.time
             reps.append(rep)
+            say(repCue(rep))
             attachShots()
         }
 
@@ -191,7 +200,40 @@ final class SessionModel: ObservableObject {
             notice = "No reps detected. Check framing and try again."
             return
         }
+        say("Set complete.")
         onFinish(buildSession(drill: drill, side: side, startedAt: startedAt, reps: reps, playerName: playerName))
+    }
+
+    /// Play cues even with the silent switch on, and duck the player's music instead of stopping it.
+    private func configureAudio() {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.duckOthers, .mixWithOthers])
+    }
+
+    func setVoice(_ on: Bool) {
+        voiceCues = on
+        if !on { speech.stopSpeaking(at: .immediate) }
+    }
+
+    /// Never queues: a late cue is worse than none.
+    private func say(_ text: String) {
+        guard voiceCues else { return }
+        if !audioConfigured {
+            configureAudio()
+            audioConfigured = true
+        }
+        speech.stopSpeaking(at: .immediate)
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 1.1
+        speech.speak(utterance)
+    }
+
+    /// "Rep 3. 82." plus the first metric that missed its target on a weaker rep.
+    private func repCue(_ rep: RepResult) -> String {
+        let base = "Rep \(rep.index). \(rep.score)."
+        if rep.score >= 75 { return base + " Nice." }
+        guard let missed = drill.metrics.first(where: { rep.passed[$0.key] == false }) else { return base }
+        let label = missed.label.replacingOccurrences(of: #"\s*\(.*\)"#, with: "", options: .regularExpression)
+        return base + " Check \(label.lowercased())."
     }
 
     /// Attaches pending shots to the nearest strike rep within the match window.

@@ -44,6 +44,10 @@ struct ReportView: View {
                 deltaLine(prev)
             }
 
+            if !session.reps.isEmpty {
+                CoachCard(session: session)
+            }
+
             if session.reps.isEmpty {
                 Text("No reps were detected. Check that the full body is in frame and the striking leg is visible, then try again.")
                     .foregroundStyle(Theme.muted)
@@ -214,6 +218,76 @@ private struct KeyValueRow: View {
             .font(Typo.font(Typo.label))
             .padding(.vertical, Space.sm)
             Rule(weight: 1, color: Theme.line)
+        }
+    }
+}
+
+/// AI coaching note. Fetched once per session, then saved with it.
+private struct CoachCard: View {
+    let session: SessionRecord
+
+    @EnvironmentObject private var store: AppStore
+    @State private var error: String?
+    @State private var loading = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Label("AI coach", systemImage: "sparkles")
+                .font(Typo.font(Typo.micro).italic())
+                .foregroundStyle(Theme.neon)
+
+            if let note = session.coach {
+                Text(note.headline)
+                    .font(Typo.font(Typo.title, .black))
+                    .textCase(.uppercase)
+                    .foregroundStyle(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(note.focus)
+                    .font(Typo.font(Typo.body, .bold))
+                    .foregroundStyle(Theme.neon)
+                Text(note.why)
+                    .foregroundStyle(Theme.body)
+                Rule(weight: 1, color: Theme.line)
+                    .padding(.top, Space.xxs)
+                (Text("Next set: ").bold().foregroundStyle(Theme.text) + Text(note.nextSet).foregroundStyle(Theme.body))
+            } else if let error {
+                Text("\(error). The pointers below still apply.")
+                    .foregroundStyle(Theme.body)
+                Button("Try again") { Task { await load() } }
+                    .buttonStyle(.tekker(.ghost, small: true))
+                    .padding(.top, Space.xxs)
+            } else {
+                HStack(spacing: Space.sm) {
+                    ProgressView().tint(Theme.neon)
+                    Text("Reading your set…")
+                        .foregroundStyle(Theme.muted)
+                }
+                .padding(.vertical, Space.xs)
+            }
+        }
+        .font(Typo.font(Typo.label))
+        .lineSpacing(Space.xxs)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Space.md)
+        .background(Theme.panel)
+        .overlay(Rectangle().strokeBorder(Theme.neon, lineWidth: 2))
+        .accessibilityElement(children: .combine)
+        .task(id: session.id) {
+            if session.coach == nil { await load() }
+        }
+    }
+
+    private func load() async {
+        guard !loading else { return }
+        loading = true
+        error = nil
+        defer { loading = false }
+        do {
+            let note = try await CoachClient.note(for: session, history: store.sessions)
+            store.setCoach(note, for: session.id)
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 }

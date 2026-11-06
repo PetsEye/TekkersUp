@@ -26,6 +26,11 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         NSCameraUsageDescription: TEKKERSUP uses the camera to track your body and the ball during drills.
+        # AI coach endpoint. localhost works in the Simulator (served by `npm run dev`); on a phone use
+        # your Mac's LAN address or the deployed Worker URL.
+        CoachAPIURL: http://localhost:5173/api/coach
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tekkersup.app

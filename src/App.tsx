@@ -89,6 +89,7 @@ export default function App() {
   const playerName = user.split('@')[0];
   const goTab = (tab: Tab) => navigate({ kind: 'tab', tab });
   const startDrill = (drillId: string, from: Tab) => navigate({ kind: 'session', drillId, from });
+  const setVoice = (voiceCues: boolean) => setConfig((c) => ({ ...c, voiceCues }));
   const deleteSession = (id: string) => setSessions((prev) => prev.filter((s) => s.id !== id));
 
   if (view.kind === 'session') {
@@ -99,6 +100,8 @@ export default function App() {
           drill={getDrill(view.drillId)}
           side={config.kickingSide}
           playerName={playerName}
+          voice={config.voiceCues}
+          onVoiceChange={setVoice}
           onExit={() => goTab(view.from)}
           onFinish={(record) => {
             setSessions((prev) => [record, ...prev]);
@@ -116,6 +119,8 @@ export default function App() {
         <BattleScreen
           defaultName={playerName}
           side={config.kickingSide}
+          voice={config.voiceCues}
+          onVoiceChange={setVoice}
           onSave={(records) => setSessions((prev) => [...records, ...prev])}
           onExit={() => goTab('focus')}
         />
@@ -133,6 +138,9 @@ export default function App() {
           backLabel={view.from === 'history' ? 'Log' : 'Done'}
           onBack={() => goTab(view.from)}
           onRetry={() => startDrill(report.drillId, view.from)}
+          onCoach={(note) =>
+            setSessions((prev) => prev.map((s) => (s.id === report.id ? { ...s, coach: note } : s)))
+          }
           onDelete={() => {
             deleteSession(report.id);
             navigate({ kind: 'tab', tab: view.from }, { replace: true });

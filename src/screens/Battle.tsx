@@ -10,11 +10,13 @@ type Phase = 'setup' | 'handoff-a' | 'a' | 'handoff-b' | 'b' | 'result';
 interface Props {
   defaultName: string;
   side: Side;
+  voice: boolean;
+  onVoiceChange: (on: boolean) => void;
   onSave: (records: SessionRecord[]) => void;
   onExit: () => void;
 }
 
-export function BattleScreen({ defaultName, side, onSave, onExit }: Props) {
+export function BattleScreen({ defaultName, side, voice, onVoiceChange, onSave, onExit }: Props) {
   const [phase, setPhase] = useState<Phase>('setup');
   const [drillId, setDrillId] = useState(DRILLS[0].id);
   const [nameA, setNameA] = useState(defaultName);
@@ -133,6 +135,8 @@ export function BattleScreen({ defaultName, side, onSave, onExit }: Props) {
           side={side}
           playerName={shooter}
           shotTarget={BATTLE_SHOTS}
+          voice={voice}
+          onVoiceChange={onVoiceChange}
           onExit={quit}
           onFinish={(rec) => {
             if (phase === 'a') {

@@ -9,3 +9,8 @@ xcuserdata/
 .opencode/
 *.tsbuildinfo
 opencode.json
+.env
+.env.local
+.env.*.local
+.wrangler/
+.dev.vars

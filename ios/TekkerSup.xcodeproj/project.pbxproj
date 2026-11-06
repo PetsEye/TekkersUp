@@ -40,6 +40,7 @@
 		D41933E588D4D0CF5F5A4EED /* BrandMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCEEED4247B2F529F667C69C /* BrandMark.swift */; };
 		E2317C8BD8878D2D069F002C /* TekkerSupApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 998B024F8D49938ED734D926 /* TekkerSupApp.swift */; };
 		E74DC96B78060627AD0370EB /* AuthFormView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E072A2404391B67C5DFC5D2 /* AuthFormView.swift */; };
+		EB050C8966513B00319317E2 /* CoachClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B9E83CA5595A8AA8FBF68B1 /* CoachClient.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -65,6 +66,7 @@
 		78B0A996F864A937CCD049CB /* AuthFlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthFlowView.swift; sourceTree = "<group>"; };
 		80B91C1EF55F4689F6B3BCBC /* AccountStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountStore.swift; sourceTree = "<group>"; };
 		898D54A6A034AB6831E96781 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		8B9E83CA5595A8AA8FBF68B1 /* CoachClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachClient.swift; sourceTree = "<group>"; };
 		97B2902422FB3054898DA1B6 /* SkeletonOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkeletonOverlay.swift; sourceTree = "<group>"; };
 		998B024F8D49938ED734D926 /* TekkerSupApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TekkerSupApp.swift; sourceTree = "<group>"; };
 		9D31E9AE5E3D112BF5CCAF3A /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
@@ -205,6 +207,7 @@
 			children = (
 				80B91C1EF55F4689F6B3BCBC /* AccountStore.swift */,
 				A5A29AD9B276A116DE84724B /* AppStore.swift */,
+				8B9E83CA5595A8AA8FBF68B1 /* CoachClient.swift */,
 			);
 			path = Store;
 			sourceTree = "<group>";
@@ -288,6 +291,7 @@
 				04446C3EB705CA4E95D2F93B /* ButtonStyles.swift in Sources */,
 				3A8592E8FDB5BBD177CDE0B6 /* CameraCapture.swift in Sources */,
 				63940D45597AFA8D130BA881 /* CameraPreview.swift in Sources */,
+				EB050C8966513B00319317E2 /* CoachClient.swift in Sources */,
 				38924DFD564D6709A9F69A98 /* Components.swift in Sources */,
 				428F3F25D6FDD6F89F7A5354 /* ConfigView.swift in Sources */,
 				4DF6E7BA75CDC5FCAB9AD337 /* Drill.swift in Sources */,

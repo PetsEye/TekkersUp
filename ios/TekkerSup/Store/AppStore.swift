@@ -11,6 +11,17 @@ struct DrillProgress {
 
 struct Config: Codable, Equatable {
     var kickingSide: Side = .right
+    /// Speak the countdown and a short cue after each rep.
+    var voiceCues = true
+
+    init() {}
+
+    // Older saved configs have no voiceCues key, so decode every field leniently.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kickingSide = try c.decodeIfPresent(Side.self, forKey: .kickingSide) ?? .right
+        voiceCues = try c.decodeIfPresent(Bool.self, forKey: .voiceCues) ?? true
+    }
 }
 
 /// Saved sessions and settings, persisted as JSON in UserDefaults.
@@ -34,6 +45,11 @@ final class AppStore: ObservableObject {
 
     func add(_ records: [SessionRecord]) {
         sessions = records + sessions
+    }
+
+    func setCoach(_ note: CoachNote, for id: UUID) {
+        guard let index = sessions.firstIndex(where: { $0.id == id }) else { return }
+        sessions[index].coach = note
     }
 
     func delete(_ id: UUID) {
