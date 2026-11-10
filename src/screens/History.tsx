@@ -10,6 +10,28 @@ interface Props {
   onStart: () => void;
 }
 
+/** Sparkline of one metric's session averages, oldest to newest, over a band showing the target range. */
+function MetricTrend({ values, min, max }: { values: number[]; min: number; max: number }) {
+  const W = 132;
+  const H = 40;
+  const lo = Math.min(min, ...values);
+  const hi = Math.max(max, ...values);
+  const span = hi - lo || 1;
+  const y = (v: number) => H - 4 - ((v - lo) / span) * (H - 8);
+  const x = (i: number) => (values.length === 1 ? W / 2 : 4 + (i / (values.length - 1)) * (W - 8));
+  const last = values[values.length - 1];
+  const ok = last >= min && last <= max;
+  return (
+    <svg className="trend" viewBox={`0 0 ${W} ${H}`} width={W} height={H} aria-hidden="true">
+      <rect x="0" y={y(max)} width={W} height={Math.max(2, y(min) - y(max))} className="trend-band" />
+      {values.length > 1 && (
+        <polyline points={values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} className="trend-line" />
+      )}
+      <circle cx={x(values.length - 1)} cy={y(last)} r="3.5" className={ok ? 'trend-dot ok' : 'trend-dot bad'} />
+    </svg>
+  );
+}
+
 export function HistoryScreen({ sessions, onOpen, onStart }: Props) {
   const [filter, setFilter] = useState<string>('all');
   const shown = filter === 'all' ? sessions : sessions.filter((s) => s.drillId === filter);
@@ -69,6 +91,43 @@ export function HistoryScreen({ sessions, onOpen, onStart }: Props) {
             </>
           )}
 
+          {filter !== 'all' && recent.some((s) => s.reps.length > 0) && (
+            <>
+              <div className="section-head">
+                <span>Technique trends</span>
+                <span className="mono">avg per set</span>
+              </div>
+              {getDrill(filter).metrics.map((m) => {
+                const values = recent
+                  .filter((s) => s.reps.length > 0)
+                  .flatMap((s) => {
+                    const hit = s.summaries.find((x) => x.key === m.key);
+                    return hit ? [hit.avg] : [];
+                  });
+                if (values.length === 0) return null;
+                const last = values[values.length - 1];
+                const ok = last >= m.min && last <= m.max;
+                return (
+                  <div className="trend-row" key={m.key}>
+                    <div>
+                      <span className="trend-label">{m.label}</span>
+                      <span className="mono row-meta">
+                        target {m.min}–{m.max}
+                        {m.unit}
+                      </span>
+                    </div>
+                    <MetricTrend values={values} min={m.min} max={m.max} />
+                    <strong className="mono" style={{ color: ok ? 'var(--neon)' : 'var(--warn)' }}>
+                      {last.toFixed(m.decimals)}
+                      {m.unit}
+                    </strong>
+                  </div>
+                );
+              })}
+              <p className="hint">The shaded band is the target range. The dot is your latest set.</p>
+            </>
+          )}
+
           <div className="section-head">
             <span>Sessions</span>
             <span className="mono">{shown.length}</span>
@@ -85,7 +144,7 @@ export function HistoryScreen({ sessions, onOpen, onStart }: Props) {
                 <span className="mono row-meta">
                   {relativeDay(s.startedAt)},{' '}
                   {new Date(s.startedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} /{' '}
-                  {s.reps.length} reps
+                  {s.reps.length} reps / {s.side === 'right' ? 'R' : 'L'} foot
                 </span>
               </span>
               <strong className="mono accent-text row-score">{s.score}</strong>

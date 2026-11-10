@@ -22,6 +22,8 @@ struct RepResult: Codable, Identifiable, Hashable {
     /// Milliseconds on the monotonic clock when the rep was detected.
     var t: Double?
     var shot: RepShot?
+    /// Skeleton replay frames (see Replay.swift). Only kept for the best and weakest rep.
+    var frames: [[Double]]?
 
     var id: Int { index }
 }
@@ -45,6 +47,25 @@ struct CoachNote: Codable, Hashable {
     var focus: String
     var why: String
     var nextSet: String
+}
+
+/// AI weekly training plan from /api/plan, kept on the device.
+struct PlanSession: Codable, Hashable {
+    var title: String
+    var drillId: String
+    var reps: Int
+    var focus: String
+    var cue: String
+}
+
+struct TrainingPlan: Codable, Hashable {
+    var summary: String
+    var sessions: [PlanSession]
+    var createdAt: Date
+
+    var expired: Bool {
+        Date().timeIntervalSince(createdAt) > 7 * 86_400
+    }
 }
 
 struct SessionRecord: Codable, Identifiable, Hashable {

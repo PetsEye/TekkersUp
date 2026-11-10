@@ -2,10 +2,13 @@ import { useEffect, useState } from 'react';
 
 // Sessions with a coach request in flight. Module-level so a remount (or React StrictMode) doesn't pay twice.
 const pending = new Map<string, Promise<CoachNote>>();
-import { Sparkles } from 'lucide-react';
+import { Share2, Sparkles, Trophy } from 'lucide-react';
 import { getDrill } from '../lib/drills';
-import { previousSession } from '../lib/progress';
+import { personalBests, previousSession } from '../lib/progress';
 import { fetchCoachNote } from '../lib/coach';
+import { RepReplay } from './RepReplay';
+import { shareCard } from '../lib/shareCard';
+import { speak, stopSpeaking } from '../lib/voice';
 import type { CoachNote, SessionRecord } from '../lib/analyzer';
 
 interface Props {
@@ -16,16 +19,20 @@ interface Props {
   onRetry: () => void;
   onDelete: () => void;
   onCoach: (note: CoachNote) => void;
+  /** Read the coach note aloud when it arrives: on for a set that just finished, with spoken cues enabled. */
+  announceCoach?: boolean;
 }
 
 function CoachCard({
   session,
   sessions,
   onCoach,
+  announce,
 }: {
   session: SessionRecord;
   sessions: SessionRecord[];
   onCoach: (note: CoachNote) => void;
+  announce: boolean;
 }) {
   const [state, setState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [error, setError] = useState('');
@@ -42,6 +49,8 @@ function CoachCard({
       .then((n) => {
         onCoach(n);
         setState('idle');
+        // The player is still out by the ball: tell them the next cue without a walk to the phone.
+        if (announce) speak(`Coach says: ${n.headline}. ${n.focus} Next set: ${n.nextSet}`, true);
       })
       .catch((e: unknown) => {
         setError(e instanceof Error ? e.message : 'Coach unavailable');
@@ -54,6 +63,9 @@ function CoachCard({
     if (!note && session.reps.length > 0) load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.id]);
+
+  // Stop talking if the player leaves the report.
+  useEffect(() => () => stopSpeaking(), []);
 
   if (session.reps.length === 0) return null;
 
@@ -95,13 +107,41 @@ function formatDuration(ms: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
-export function ReportScreen({ session, sessions, backLabel, onBack, onRetry, onDelete, onCoach }: Props) {
+export function ReportScreen({ session, sessions, backLabel, onBack, onRetry, onDelete, onCoach, announceCoach = false }: Props) {
   const drill = getDrill(session.drillId);
   const shots = session.reps.flatMap((r) => (r.shot ? [r.shot] : []));
   const onTarget = shots.filter((s) => s.onTarget).length;
   const avgSpeed = shots.length ? shots.reduce((sum, s) => sum + s.speedKmh, 0) / shots.length : 0;
   const prev = previousSession(sessions, session);
   const delta = prev ? session.score - prev.score : null;
+  const bests = personalBests(session, sessions);
+  const [shareNote, setShareNote] = useState('');
+
+  const share = async () => {
+    const date = new Date(session.startedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    const stats = [
+      { label: 'Reps', value: String(session.reps.length) },
+      ...(shots.length ? [{ label: 'Top speed', value: `${Math.round(Math.max(...shots.map((s) => s.speedKmh)))} km/h` }] : []),
+      ...(delta !== null ? [{ label: 'vs last', value: delta > 0 ? `+${delta}` : String(delta) }] : []),
+    ];
+    try {
+      const result = await shareCard(
+        {
+          eyebrow: drill.category,
+          title: drill.name,
+          score: String(session.score),
+          scoreLabel: 'Technique score / 100',
+          stats,
+          badges: bests,
+          footer: date,
+        },
+        `tekkersup-${session.drillId}-${session.score}.png`,
+      );
+      setShareNote(result === 'downloaded' ? 'Image saved to your downloads.' : '');
+    } catch {
+      setShareNote('Could not create the image.');
+    }
+  };
 
   return (
     <>
@@ -115,7 +155,7 @@ export function ReportScreen({ session, sessions, backLabel, onBack, onRetry, on
       </div>
 
       <span className="eyebrow accent-text">
-        {drill.category}
+        {drill.category} / {session.side === 'right' ? 'Right' : 'Left'} foot
         {session.playerName ? ` / ${session.playerName}` : ''}
       </span>
       <h1>{drill.name}</h1>
@@ -137,11 +177,21 @@ export function ReportScreen({ session, sessions, backLabel, onBack, onRetry, on
 
       {delta !== null && (
         <p className={`delta ${delta > 0 ? 'up' : delta < 0 ? 'down' : ''}`}>
-          {delta > 0 ? `▲ ${delta}` : delta < 0 ? `▼ ${Math.abs(delta)}` : '='} vs your last {drill.name} ({prev!.score})
+          {delta > 0 ? `▲ ${delta}` : delta < 0 ? `▼ ${Math.abs(delta)}` : '='} vs your last {session.side}-foot {drill.name} ({prev!.score})
         </p>
       )}
 
-      <CoachCard key={session.id} session={session} sessions={sessions} onCoach={onCoach} />
+      {bests.length > 0 && (
+        <div className="pb-row" aria-label="Personal bests">
+          {bests.map((b) => (
+            <span className="pb" key={b}>
+              <Trophy size={13} /> {b}
+            </span>
+          ))}
+        </div>
+      )}
+
+      <CoachCard key={session.id} session={session} sessions={sessions} onCoach={onCoach} announce={announceCoach} />
 
       {session.reps.length === 0 ? (
         <p className="card">
@@ -190,6 +240,8 @@ export function ReportScreen({ session, sessions, backLabel, onBack, onRetry, on
               })}
             </tbody>
           </table>
+
+          <RepReplay reps={session.reps} />
 
           {shots.length > 0 && (
             <>
@@ -240,6 +292,12 @@ export function ReportScreen({ session, sessions, backLabel, onBack, onRetry, on
         <button className="btn primary block" onClick={onRetry}>
           Train again
         </button>
+        {session.reps.length > 0 && (
+          <button className="btn ghost block" onClick={share}>
+            <Share2 size={15} /> Share result
+          </button>
+        )}
+        {shareNote && <p className="hint" style={{ margin: 0, textAlign: 'center' }}>{shareNote}</p>}
         <button className="btn ghost block" onClick={onBack}>
           {backLabel === 'Done' ? 'Done' : 'Back to log'}
         </button>

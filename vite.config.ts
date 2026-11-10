@@ -1,22 +1,25 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import { handleCoach } from './server/coach.ts';
+import { route } from './server/coach.ts';
 
-/** Serves POST /api/coach from the dev server so the web app and iOS simulator can use the AI coach locally. */
+/** Serves /api/coach and /api/plan from the dev server so the web app and iOS simulator can use the AI coach locally. */
 function coachApi(env: Record<string, string>): Plugin {
   return {
     name: 'tekkersup-coach-api',
     configureServer(server) {
-      server.middlewares.use('/api/coach', async (req, res) => {
+      server.middlewares.use(async (req, res, next) => {
+        const pathname = (req.url ?? '').split('?')[0];
+        const handler = route(pathname);
+        if (!handler) return next();
         const chunks: Buffer[] = [];
         for await (const chunk of req) chunks.push(chunk as Buffer);
-        const request = new Request('http://localhost/api/coach', {
+        const request = new Request(`http://localhost${pathname}`, {
           method: req.method,
           headers: req.headers as Record<string, string>,
           body: req.method === 'POST' ? Buffer.concat(chunks) : undefined,
         });
         try {
-          const response = await handleCoach(request, env);
+          const response = await handler(request, env);
           res.statusCode = response.status;
           response.headers.forEach((value, key) => res.setHeader(key, value));
           res.end(await response.text());

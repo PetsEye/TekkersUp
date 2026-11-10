@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { DRILLS, getDrill } from '../lib/drills';
 import type { SessionRecord, Side } from '../lib/analyzer';
 import { SessionScreen } from './Session';
+import { shareCard } from '../lib/shareCard';
 
 export const BATTLE_SHOTS = 2;
 
@@ -200,6 +201,25 @@ export function BattleScreen({ defaultName, side, voice, onVoiceChange, onSave, 
           }}
         >
           Rematch
+        </button>
+        <button
+          className="btn ghost block"
+          onClick={() =>
+            void shareCard(
+              {
+                eyebrow: `Battle / ${drill.name}`,
+                title: winner ? `${winner} wins` : 'Draw',
+                score: `${recA.score}–${recB.score}`,
+                scoreLabel: `${a} vs ${b}`,
+                stats: rows.map(({ name, rec }) => ({ label: name, value: String(rec.score) })),
+                badges: [],
+                footer: new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }),
+              },
+              'tekkersup-battle.png',
+            ).catch(() => undefined)
+          }
+        >
+          Share result
         </button>
         <button className="btn ghost block" onClick={() => setPhase('setup')}>
           Change players or drill

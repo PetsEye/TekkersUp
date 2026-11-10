@@ -3,6 +3,7 @@ import SwiftUI
 struct ConfigView: View {
     @EnvironmentObject private var account: AccountStore
     @EnvironmentObject private var store: AppStore
+    @EnvironmentObject private var sync: CloudSync
     @State private var confirmClear = false
 
     var body: some View {
@@ -18,6 +19,32 @@ struct ConfigView: View {
                     .foregroundStyle(Theme.muted)
                 SideSegment(selection: $store.config.kickingSide)
                     .padding(.top, Space.xs)
+            }
+            .card()
+
+            VStack(alignment: .leading, spacing: Space.sm) {
+                Eyebrow("Weekly goal", accent: true)
+                Text("How many sessions you want to get in each week. Your progress shows on the Train tab.")
+                    .foregroundStyle(Theme.muted)
+                HStack(spacing: 0) {
+                    ForEach([2, 3, 4, 5], id: \.self) { n in
+                        let selected = store.config.weeklyGoal == n
+                        Button {
+                            store.config.weeklyGoal = n
+                        } label: {
+                            Text("\(n)")
+                                .font(Typo.font(Typo.label, .black))
+                                .foregroundStyle(selected ? Color.black : Theme.muted)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, Space.sm)
+                                .background(selected ? Theme.neon : Color.clear)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
+                .overlay(Rectangle().strokeBorder(Theme.rule, lineWidth: 2))
+                .padding(.top, Space.xs)
             }
             .card()
 
@@ -48,7 +75,7 @@ struct ConfigView: View {
 
             VStack(alignment: .leading, spacing: Space.sm) {
                 Eyebrow("Data", accent: true)
-                Text("\(store.sessions.count) \(store.sessions.count == 1 ? "session" : "sessions") stored on this device.")
+                Text("\(store.sessions.count) \(store.sessions.count == 1 ? "session" : "sessions")\(Cloud.enabled ? " in your account." : " stored on this device.")")
                     .foregroundStyle(Theme.muted)
                 Button("Clear history") { confirmClear = true }
                     .buttonStyle(.tekker(.danger, fullWidth: true))
@@ -61,6 +88,23 @@ struct ConfigView: View {
                 Eyebrow("Account", accent: true)
                 Text("Signed in as \(account.user ?? "")")
                     .foregroundStyle(Theme.body)
+                if Cloud.enabled {
+                    Text(sync.statusLine)
+                        .font(Typo.font(Typo.label))
+                        .foregroundStyle({ if case .failed = sync.state { return Theme.warn } else { return Theme.muted } }())
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Sync now") {
+                        Task { await sync.sync(store: store, userId: account.userId) }
+                    }
+                    .buttonStyle(.tekker(.ghost, fullWidth: true))
+                    .disabled(sync.state == .syncing)
+                    .padding(.top, Space.xs)
+                } else {
+                    Text("This account and its sessions are saved on this device only.")
+                        .font(Typo.font(Typo.label))
+                        .foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Button("Sign out") { account.signOut() }
                     .buttonStyle(.tekker(.ghost, fullWidth: true))
                     .padding(.top, Space.xs)
@@ -68,7 +112,7 @@ struct ConfigView: View {
             .card()
         }
         .confirmationDialog(
-            "Delete all \(store.sessions.count) saved sessions? This can't be undone.",
+            Cloud.enabled ? "Delete all \(store.sessions.count) sessions from your account, on every device? This can't be undone." : "Delete all \(store.sessions.count) saved sessions? This can't be undone.",
             isPresented: $confirmClear,
             titleVisibility: .visible
         ) {

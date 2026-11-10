@@ -2,6 +2,8 @@ import SwiftUI
 
 struct FocusView: View {
     let onStart: (Drill) -> Void
+    @State private var planLoading = false
+    @State private var planError: String?
     let onOpenReport: (UUID) -> Void
     let onBattle: () -> Void
 
@@ -25,10 +27,13 @@ struct FocusView: View {
                     StatItem("Avg score", "\(avg)"),
                     StatItem("Best", "\(best)", accent: true),
                 ])
+                weekCard
                 resumeCard(last)
             } else {
                 firstSetCard
             }
+
+            planCard
 
             VStack(spacing: 0) {
                 HStack(alignment: .center) {
@@ -57,6 +62,145 @@ struct FocusView: View {
                     .buttonStyle(.tekker(.ghost, fullWidth: true))
             }
         }
+    }
+
+    private var planCard: some View {
+        let plan = store.plan
+        let done = plan.map(store.planProgress) ?? []
+        let nextIndex = done.firstIndex(of: false)
+        let finished = plan != nil && nextIndex == nil
+        return VStack(alignment: .leading, spacing: Space.xs) {
+            HStack {
+                Label("This week's plan", systemImage: "sparkles")
+                    .font(Typo.font(Typo.micro).italic())
+                    .foregroundStyle(Theme.neon)
+                Spacer()
+                if let plan, !planLoading {
+                    Button(plan.expired || finished ? "Build next week" : "Rebuild") { Task { await buildPlan() } }
+                        .font(Typo.font(Typo.micro, .black))
+                        .textCase(.uppercase)
+                        .foregroundStyle(Theme.neon)
+                        .buttonStyle(.plain)
+                }
+            }
+
+            if planLoading {
+                HStack(spacing: Space.sm) {
+                    ProgressView().tint(Theme.neon)
+                    Text("Building your week…").foregroundStyle(Theme.muted)
+                }
+                .padding(.vertical, Space.xs)
+            } else if let plan {
+                Text(finished ? "Plan complete. Nice work this week." : plan.summary)
+                    .foregroundStyle(Theme.body)
+                    .fixedSize(horizontal: false, vertical: true)
+                Rule(weight: 1, color: Theme.line).padding(.top, Space.xxs)
+                ForEach(Array(plan.sessions.enumerated()), id: \.offset) { index, item in
+                    planRow(item, index: index, done: done[index], isNext: index == nextIndex)
+                }
+            } else {
+                Text("Get a \(store.config.weeklyGoal)-session plan built around your weakest numbers\(store.sessions.isEmpty ? ", or a starter week if you have not trained yet" : "").")
+                    .foregroundStyle(Theme.body)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Build my plan") { Task { await buildPlan() } }
+                    .buttonStyle(.tekker(.primary, small: true))
+                    .padding(.top, Space.xxs)
+            }
+
+            if let planError {
+                Text(planError)
+                    .foregroundStyle(Theme.warn)
+            }
+        }
+        .font(Typo.font(Typo.label))
+        .lineSpacing(Space.xxs)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Space.md)
+        .background(Theme.panel)
+        .overlay(Rectangle().strokeBorder(Theme.neon, lineWidth: 1))
+    }
+
+    private func planRow(_ item: PlanSession, index: Int, done: Bool, isNext: Bool) -> some View {
+        HStack(alignment: .top, spacing: Space.sm) {
+            Group {
+                if done {
+                    Image(systemName: "checkmark").font(.system(size: 11, weight: .black))
+                } else {
+                    Text("\(index + 1)")
+                }
+            }
+            .font(Typo.font(Typo.label))
+            .foregroundStyle(done ? Color.black : (isNext ? Theme.neon : Theme.muted))
+            .frame(width: 24, height: 24)
+            .background(done ? Theme.neon : Color.clear)
+            .overlay(Rectangle().strokeBorder(done || isNext ? Theme.neon : Theme.line, lineWidth: 1))
+
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                Text(item.title)
+                    .font(Typo.font(Typo.label, .black))
+                    .textCase(.uppercase)
+                    .strikethrough(done)
+                    .foregroundStyle(isNext ? Theme.text : Theme.muted)
+                Text("\(Drill.find(item.drillId)?.name ?? "Drill") · \(item.reps) reps")
+                    .font(Typo.font(Typo.micro))
+                    .foregroundStyle(Theme.muted)
+                if isNext, let drill = Drill.find(item.drillId) {
+                    Text("\(item.focus) \(item.cue)")
+                        .foregroundStyle(Theme.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Start session \(index + 1)") {
+                        store.config.repTarget = item.reps
+                        onStart(drill)
+                    }
+                    .buttonStyle(.tekker(.primary, small: true))
+                    .padding(.top, Space.xxs)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, Space.xxs)
+    }
+
+    private func buildPlan() async {
+        guard !planLoading else { return }
+        planLoading = true
+        planError = nil
+        defer { planLoading = false }
+        do {
+            store.plan = try await CoachClient.plan(
+                from: store.sessions,
+                weeklyGoal: store.config.weeklyGoal,
+                side: store.config.kickingSide
+            )
+        } catch {
+            planError = error.localizedDescription
+        }
+    }
+
+    private var weekCard: some View {
+        let week = store.sessionsThisWeek()
+        let goal = store.config.weeklyGoal
+        let streak = store.streakDays()
+        let status = (week >= goal ? "Goal hit · " : "") + "\(week) / \(goal)" + (streak >= 2 ? " · \(streak)-day streak" : "")
+        return VStack(spacing: Space.xs) {
+            HStack(alignment: .firstTextBaseline) {
+                Eyebrow("This week")
+                Spacer()
+                Text(status)
+                    .font(Typo.font(Typo.label))
+                    .foregroundStyle(Theme.neon)
+            }
+            HStack(spacing: Space.xxs) {
+                ForEach(0..<goal, id: \.self) { i in
+                    Rectangle()
+                        .fill(i < week ? Theme.neon : Theme.panel)
+                        .overlay(Rectangle().strokeBorder(i < week ? Theme.neon : Theme.line, lineWidth: 1))
+                        .frame(height: 8)
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(week) of \(goal) sessions this week")
     }
 
     private var firstSetCard: some View {
@@ -129,8 +273,34 @@ struct FocusView: View {
         .sensoryFeedback(.selection, trigger: side)
     }
 
+    @ViewBuilder
+    private func feetLine(_ drill: Drill, side: Side) -> some View {
+        let right = store.footAverage(for: drill.id, side: .right)
+        let left = store.footAverage(for: drill.id, side: .left)
+        if right != nil || left != nil {
+            let other: Side = side == .right ? .left : .right
+            let mine = side == .right ? right : left
+            let theirs = side == .right ? left : right
+            let note: String = {
+                guard let mine, let theirs else { return "\(other.label) foot not tried" }
+                if mine == theirs { return "Feet level" }
+                return "\((mine > theirs ? other : side).label) foot \(abs(mine - theirs)) behind"
+            }()
+            HStack(spacing: Space.xs) {
+                Text("R \(right.map(String.init) ?? "—")")
+                    .foregroundStyle(side == .right ? Theme.neon : Theme.muted)
+                Text("L \(left.map(String.init) ?? "—")")
+                    .foregroundStyle(side == .left ? Theme.neon : Theme.muted)
+                Text(note).italic().foregroundStyle(Theme.muted)
+            }
+            .font(Typo.font(Typo.micro))
+            .accessibilityElement(children: .combine)
+        }
+    }
+
     private func drillRow(_ drill: Drill, index: Int) -> some View {
-        let progress = store.progress(for: drill.id)
+        let side = store.config.kickingSide
+        let progress = store.progress(for: drill.id, side: side)
         return VStack(spacing: 0) {
             HStack(alignment: .top, spacing: Space.md) {
                 DrillThumb(index: index)
@@ -148,6 +318,7 @@ struct FocusView: View {
                             Tag("Ball")
                         }
                     }
+                    feetLine(drill, side: side)
                     Button {
                         onStart(drill)
                     } label: {

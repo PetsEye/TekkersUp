@@ -49,6 +49,10 @@ struct SessionView: View {
 
             videoFrame
 
+            if model.status == .ready, !model.recording, model.countdown == nil, let framing = model.framing {
+                framingRow(framing)
+            }
+
             if model.drill.tracksBall {
                 goalBar
             }
@@ -71,6 +75,10 @@ struct SessionView: View {
                     .foregroundStyle(Theme.warn)
             }
 
+            if model.shotTarget == nil && !model.recording && model.countdown == nil {
+                repTargetRow
+            }
+
             Button(primaryTitle, action: model.toggleSet)
                 .buttonStyle(.tekker(model.recording || model.countdown != nil ? .danger : .primary, fullWidth: true))
                 .disabled(model.status != .ready || model.calibrating)
@@ -82,6 +90,7 @@ struct SessionView: View {
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             model.setVoice(store.config.voiceCues)
+            model.repTarget = store.config.repTarget
             model.start()
         }
         .onChange(of: store.config.voiceCues) { _, on in model.setVoice(on) }
@@ -99,10 +108,62 @@ struct SessionView: View {
         }
     }
 
+    private func framingRow(_ framing: Framing) -> some View {
+        var items: [(text: String, ok: Bool)] = [
+            (framing.body ? "Whole body in frame" : "Get your whole body in frame", framing.body),
+        ]
+        if framing.body {
+            items.append((framing.sideOn ? "Side-on" : "Turn side-on to the camera", framing.sideOn))
+            let distance: String
+            switch framing.distance {
+            case .ok: distance = "Good distance"
+            case .close: distance = "Step back"
+            case .far: distance = "Come closer"
+            }
+            items.append((distance, framing.distance == .ok))
+        }
+        return VStack(alignment: .leading, spacing: Space.xxs) {
+            ForEach(items, id: \.text) { item in
+                Label(item.text, systemImage: item.ok ? "checkmark" : "exclamationmark")
+                    .font(Typo.font(Typo.micro, .bold))
+                    .foregroundStyle(item.ok ? Theme.neon : Theme.warn)
+                    .padding(.horizontal, Space.xs)
+                    .padding(.vertical, Space.xxs)
+                    .overlay(Rectangle().strokeBorder(item.ok ? Theme.neon : Theme.warn, lineWidth: 1))
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
     private var primaryTitle: String {
         if model.countdown != nil { return "Cancel" }
-        if model.recording { return model.shotTarget != nil ? "Stop early" : "End set" }
+        if model.recording { return model.target != nil ? "Stop early" : "End set" }
         return "Start set"
+    }
+
+    private var repTargetRow: some View {
+        HStack(spacing: Space.xs) {
+            Eyebrow("Reps this set")
+            Spacer()
+            ForEach([0, 5, 10, 20], id: \.self) { n in
+                let selected = model.repTarget == n
+                Button {
+                    model.repTarget = n
+                    store.config.repTarget = n
+                } label: {
+                    Text(n == 0 ? "Open" : "\(n)")
+                        .font(Typo.font(Typo.micro, .black))
+                        .textCase(.uppercase)
+                        .foregroundStyle(selected ? Theme.neon : Theme.muted)
+                        .padding(.horizontal, Space.sm)
+                        .padding(.vertical, Space.xs)
+                        .background(Theme.panel)
+                        .overlay(Rectangle().strokeBorder(selected ? Theme.neon : Theme.line, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
     }
 
     private var setupTips: some View {
@@ -114,6 +175,10 @@ struct SessionView: View {
                     BulletLine(text: "Set the goal first if you want shot speed and accuracy.")
                 }
                 BulletLine(text: "After you tap Start you get 3 seconds to get set. Reps count on their own.")
+                if model.shotTarget == nil {
+                    BulletLine(text: model.target.map { "The set ends by itself after \($0) reps." }
+                        ?? "An open set ends by itself about 20 seconds after your last rep.")
+                }
             }
             .font(Typo.font(Typo.label))
             .padding(.top, Space.xs)
@@ -222,7 +287,7 @@ struct SessionView: View {
     @ViewBuilder
     private var recPill: some View {
         if model.recording {
-            Text("● REC · \(model.reps.count)\(model.shotTarget.map { " / \($0)" } ?? "") reps")
+            Text("● REC · \(model.reps.count)\(model.target.map { " / \($0)" } ?? "") reps")
                 .font(Typo.font(Typo.micro, .black))
                 .foregroundStyle(Color.black)
                 .padding(.horizontal, Space.xs)

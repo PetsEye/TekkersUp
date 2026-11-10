@@ -7,6 +7,8 @@ import { createBallDetector, createPoseLandmarker } from '../lib/pose';
 import { goalFromPosts, ShotTracker, type Goal, type Shot } from '../lib/ball';
 import type { Point } from '../lib/geometry';
 import { repCue, speak, stopSpeaking } from '../lib/voice';
+import { checkFraming, type Framing } from '../lib/framing';
+import { keepKeyReplays, poseFrame, REPLAY_FRAME_MS, REPLAY_POST_MS, REPLAY_PRE_FRAMES } from '../lib/replay';
 
 const BONES: [number, number][] = [
   [11, 12], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28],
@@ -16,12 +18,20 @@ const NEON = '#c6ff3d';
 const WARN = '#ff5d5d';
 const SHOT_MATCH_MS = 3000;
 const COUNTDOWN_S = 3;
+/** An open set ends by itself this long after the last rep, so the player never has to walk back to the phone. */
+const IDLE_END_MS = 20_000;
+/** A set with no reps at all is stopped after this long. */
+const NO_REP_STOP_MS = 60_000;
+const REP_TARGETS = [0, 5, 10, 20];
 
 interface Props {
   drill: Drill;
   side: Side;
   playerName?: string;
   shotTarget?: number;
+  /** Solo sets: reps per set chosen by the player (0 = open). Ignored when shotTarget is set. */
+  repTarget?: number;
+  onRepTargetChange?: (target: number) => void;
   voice: boolean;
   onVoiceChange: (on: boolean) => void;
   onFinish: (session: SessionRecord) => void;
@@ -67,7 +77,25 @@ function drawBall(ctx: CanvasRenderingContext2D, box: { originX: number; originY
   ctx.restore();
 }
 
-export function SessionScreen({ drill, side, playerName, shotTarget, voice, onVoiceChange, onFinish, onExit }: Props) {
+export function SessionScreen({
+  drill,
+  side,
+  playerName,
+  shotTarget,
+  repTarget = 0,
+  onRepTargetChange,
+  voice,
+  onVoiceChange,
+  onFinish,
+  onExit,
+}: Props) {
+  const target = shotTarget ?? (repTarget > 0 ? repTarget : undefined);
+  const targetRef = useRef(target);
+  targetRef.current = target;
+  const lastActivityRef = useRef(0);
+  const ringRef = useRef<number[][]>([]);
+  const captureRef = useRef<{ index: number; frames: number[][]; until: number } | null>(null);
+  const lastFrameAtRef = useRef(0);
   const voiceRef = useRef(voice);
   voiceRef.current = voice;
   const finishRef = useRef(onFinish);
@@ -92,6 +120,28 @@ export function SessionScreen({ drill, side, playerName, shotTarget, voice, onVo
   const [calibrating, setCalibrating] = useState(false);
   const [posts, setPosts] = useState<Point[]>([]);
   const [countdown, setCountdown] = useState<number | null>(null);
+  const [framing, setFraming] = useState<Framing | null>(null);
+
+  /** Attaches the replay being captured to its rep. */
+  const flushCapture = () => {
+    const cap = captureRef.current;
+    if (!cap) return;
+    captureRef.current = null;
+    repsRef.current = repsRef.current.map((r) => (r.index === cap.index ? { ...r, frames: cap.frames } : r));
+  };
+
+  const finishSet = (spokenPrefix = '') => {
+    recordingRef.current = false;
+    setRecording(false);
+    flushCapture();
+    speak(`${spokenPrefix}Set complete.`, voiceRef.current);
+    finishRef.current({
+      ...buildSession(drill, side, startedRef.current, keepKeyReplays(repsRef.current)),
+      playerName,
+    });
+  };
+  const finishSetRef = useRef(finishSet);
+  finishSetRef.current = finishSet;
 
   const attachShots = () => {
     let current = repsRef.current;
@@ -145,13 +195,32 @@ export function SessionScreen({ drill, side, playerName, shotTarget, voice, onVo
         const aspect = video.videoWidth / video.videoHeight;
         const metrics = lm ? measureFrame(lm, side, aspect) : null;
 
+        const frameNow = performance.now();
         if (recordingRef.current) {
+          // Replay: keep a short rolling window of skeleton frames, and extend it a little past each strike.
+          if (lm && frameNow - lastFrameAtRef.current >= REPLAY_FRAME_MS) {
+            lastFrameAtRef.current = frameNow;
+            const frame = poseFrame(lm, aspect);
+            ringRef.current.push(frame);
+            if (ringRef.current.length > REPLAY_PRE_FRAMES) ringRef.current.shift();
+            captureRef.current?.frames.push(frame);
+          }
+          if (captureRef.current && frameNow >= captureRef.current.until) flushCapture();
+
           const rep = detector.push(metrics);
           if (rep) {
-            repsRef.current = [...repsRef.current, { ...rep, t: performance.now() }];
+            flushCapture();
+            repsRef.current = [...repsRef.current, { ...rep, t: frameNow }];
             setReps(repsRef.current);
-            speak(repCue(rep, drill), voiceRef.current);
+            captureRef.current = { index: rep.index, frames: [...ringRef.current], until: frameNow + REPLAY_POST_MS };
+            lastActivityRef.current = frameNow;
             attachShots();
+
+            const goalReps = targetRef.current;
+            const left = goalReps ? goalReps - repsRef.current.length : null;
+            const cue = repCue(rep, drill);
+            if (left !== null && left <= 0) finishSetRef.current(`${cue} `);
+            else speak(left === 1 ? `${cue} Last one.` : cue, voiceRef.current);
           }
         }
 
@@ -168,20 +237,24 @@ export function SessionScreen({ drill, side, playerName, shotTarget, voice, onVo
           }
         }
 
-        if (shotTarget && recordingRef.current && repsRef.current.length >= shotTarget) {
-          recordingRef.current = false;
-          setRecording(false);
-          speak('Set complete.', voiceRef.current);
-          finishRef.current({
-            ...buildSession(drill, side, startedRef.current, repsRef.current),
-            playerName,
-          });
+        // Open solo sets end on their own once the player stops, so nobody has to walk back to the phone.
+        if (recordingRef.current && !shotTarget) {
+          const idle = frameNow - lastActivityRef.current;
+          if (repsRef.current.length > 0 && idle > IDLE_END_MS) {
+            finishSetRef.current();
+          } else if (repsRef.current.length === 0 && idle > NO_REP_STOP_MS) {
+            recordingRef.current = false;
+            setRecording(false);
+            setNotice('No reps detected, so the set was stopped. Check framing and try again.');
+            speak('No reps detected. Set stopped.', voiceRef.current);
+          }
         }
 
         const now = performance.now();
         if (now - lastUiUpdate > 120) {
           lastUiUpdate = now;
           setLive(metrics);
+          if (!recordingRef.current) setFraming(checkFraming(lm, aspect));
         }
       }
       raf = requestAnimationFrame(loop);
@@ -266,6 +339,9 @@ export function SessionScreen({ drill, side, playerName, shotTarget, voice, onVo
     pendingShotsRef.current = [];
     trackerRef.current = goalRef.current ? new ShotTracker(goalRef.current) : null;
     detectorRef.current?.reset();
+    ringRef.current = [];
+    captureRef.current = null;
+    lastActivityRef.current = performance.now();
     startedRef.current = Date.now();
     recordingRef.current = true;
     setRecording(true);
@@ -298,14 +374,13 @@ export function SessionScreen({ drill, side, playerName, shotTarget, voice, onVo
       setCountdown(COUNTDOWN_S);
       return;
     }
-    recordingRef.current = false;
-    setRecording(false);
     if (repsRef.current.length === 0) {
+      recordingRef.current = false;
+      setRecording(false);
       setNotice('No reps detected. Check framing and try again.');
       return;
     }
-    speak('Set complete.', voiceRef.current);
-    finishRef.current({ ...buildSession(drill, side, startedRef.current, repsRef.current), playerName });
+    finishSet();
   };
 
   const exit = () => {
@@ -367,10 +442,24 @@ export function SessionScreen({ drill, side, playerName, shotTarget, voice, onVo
         {recording && (
           <span className="rec-pill">
             ● REC · {reps.length}
-            {shotTarget ? ` / ${shotTarget}` : ''} reps
+            {target ? ` / ${target}` : ''} reps
           </span>
         )}
       </div>
+
+      {status === 'ready' && !recording && countdown === null && framing && (
+        <div className="framing" aria-label="Camera setup check">
+          <span className={framing.body ? 'ok' : 'bad'}>{framing.body ? 'Whole body in frame' : 'Get your whole body in frame'}</span>
+          {framing.body && (
+            <>
+              <span className={framing.sideOn ? 'ok' : 'bad'}>{framing.sideOn ? 'Side-on' : 'Turn side-on to the camera'}</span>
+              <span className={framing.distance === 'ok' ? 'ok' : 'bad'}>
+                {framing.distance === 'ok' ? 'Good distance' : framing.distance === 'close' ? 'Step back' : 'Come closer'}
+              </span>
+            </>
+          )}
+        </div>
+      )}
 
       {drill.tracksBall && (
         <div className="goal-bar">
@@ -432,13 +521,32 @@ export function SessionScreen({ drill, side, playerName, shotTarget, voice, onVo
         </p>
       )}
 
+      {!shotTarget && onRepTargetChange && !recording && countdown === null && (
+        <div className="target-row">
+          <span className="eyebrow">Reps this set</span>
+          <div className="chips" role="radiogroup" aria-label="Reps this set">
+            {REP_TARGETS.map((n) => (
+              <button
+                key={n}
+                role="radio"
+                aria-checked={repTarget === n}
+                className={`chip${repTarget === n ? ' active' : ''}`}
+                onClick={() => onRepTargetChange(n)}
+              >
+                {n === 0 ? 'Open' : n}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="controls">
         <button
           className={`btn block ${recording || countdown !== null ? 'danger' : 'primary'}`}
           disabled={status !== 'ready' || calibrating}
           onClick={toggleSet}
         >
-          {countdown !== null ? 'Cancel' : recording ? (shotTarget ? 'Stop early' : 'End set') : reps.length ? 'Start new set' : 'Start set'}
+          {countdown !== null ? 'Cancel' : recording ? (target ? 'Stop early' : 'End set') : reps.length ? 'Start new set' : 'Start set'}
         </button>
       </div>
 
@@ -450,6 +558,13 @@ export function SessionScreen({ drill, side, playerName, shotTarget, voice, onVo
             <li>Whole body in frame, head to feet.</li>
             {drill.tracksBall && <li>Set the goal first if you want shot speed and accuracy.</li>}
             <li>After you tap Start, you get {COUNTDOWN_S} seconds to get set. Reps count on their own.</li>
+            {!shotTarget && (
+              <li>
+                {target
+                  ? `The set ends by itself after ${target} reps.`
+                  : 'An open set ends by itself about 20 seconds after your last rep.'}
+              </li>
+            )}
           </ul>
         </details>
       )}

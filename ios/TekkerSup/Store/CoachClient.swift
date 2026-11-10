@@ -40,6 +40,75 @@ enum CoachClient {
         let error: String?
     }
 
+    private struct PlanDrill: Encodable {
+        let drillId: String
+        let sessions: Int
+        let lastScore: Int?
+        let bestScore: Int?
+        let daysSinceLast: Int?
+        let summaries: [Metric]
+    }
+
+    private struct PlanRequest: Encodable {
+        let weeklyGoal: Int
+        let side: String
+        let drills: [PlanDrill]
+    }
+
+    private struct PlanBody: Decodable {
+        let summary: String
+        let sessions: [PlanSession]
+    }
+
+    private struct PlanResponse: Decodable {
+        let plan: PlanBody?
+        let error: String?
+    }
+
+    /// The plan endpoint sits next to the coach endpoint: .../api/coach -> .../api/plan.
+    static var planEndpoint: URL? {
+        endpoint.map { $0.deletingLastPathComponent().appendingPathComponent("plan") }
+    }
+
+    static func plan(from all: [SessionRecord], weeklyGoal: Int, side: Side) async throws -> TrainingPlan {
+        guard let planEndpoint else { throw Failure(message: "Coach is not set up yet") }
+        let now = Date()
+        let drills = DrillCatalog.all.map { drill -> PlanDrill in
+            let mine = all.filter { $0.drillId == drill.id && !$0.reps.isEmpty }
+            let last = mine.first
+            return PlanDrill(
+                drillId: drill.id,
+                sessions: mine.count,
+                lastScore: last?.score,
+                bestScore: mine.map(\.score).max(),
+                daysSinceLast: last.map { max(0, Int(now.timeIntervalSince($0.startedAt) / 86_400)) },
+                summaries: (last?.summaries ?? []).map { Metric(key: $0.key.rawValue, avg: $0.avg, inRangePct: $0.inRangePct) }
+            )
+        }
+        let data = try await post(PlanRequest(weeklyGoal: weeklyGoal, side: side.rawValue, drills: drills), to: planEndpoint)
+        let decoded = try? JSONDecoder().decode(PlanResponse.self, from: data)
+        guard let plan = decoded?.plan, !plan.sessions.isEmpty else {
+            throw Failure(message: decoded?.error ?? "Coach unavailable")
+        }
+        return TrainingPlan(summary: plan.summary, sessions: plan.sessions, createdAt: now)
+    }
+
+    private static func post<Body: Encodable>(_ body: Body, to url: URL) async throws -> Data {
+        var request = URLRequest(url: url, timeoutInterval: 60)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        // The server can require a signed-in player; send the cloud session when there is one.
+        if let token = await Cloud.accessToken() {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        request.httpBody = try JSONEncoder().encode(body)
+        do {
+            return try await URLSession.shared.data(for: request).0
+        } catch {
+            throw Failure(message: "Can't reach the coach")
+        }
+    }
+
     static var endpoint: URL? {
         (Bundle.main.object(forInfoDictionaryKey: "CoachAPIURL") as? String).flatMap(URL.init(string:))
     }
@@ -81,17 +150,7 @@ enum CoachClient {
             history: Array(history)
         )
 
-        var request = URLRequest(url: endpoint, timeoutInterval: 60)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(body)
-
-        let data: Data
-        do {
-            (data, _) = try await URLSession.shared.data(for: request)
-        } catch {
-            throw Failure(message: "Can't reach the coach")
-        }
+        let data = try await post(body, to: endpoint)
         let decoded = try? JSONDecoder().decode(Response.self, from: data)
         guard let note = decoded?.note else {
             throw Failure(message: decoded?.error ?? "Coach unavailable")

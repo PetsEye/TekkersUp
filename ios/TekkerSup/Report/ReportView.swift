@@ -1,13 +1,19 @@
+import AVFoundation
 import SwiftUI
+
+private let coachSpeech = AVSpeechSynthesizer()
 
 struct ReportView: View {
     let session: SessionRecord
     var backLabel = "Log"
+    /// Read the coach note aloud when it arrives: on for a set that just finished.
+    var announceCoach = false
     let onTrainAgain: () -> Void
 
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @State private var confirmDelete = false
+    @State private var shareImage: Image?
 
     private var shots: [RepShot] {
         session.reps.compactMap(\.shot)
@@ -29,7 +35,7 @@ struct ReportView: View {
 
             VStack(alignment: .leading, spacing: Space.xs) {
                 if let drill = session.drill {
-                    Eyebrow(drill.category + (session.playerName.map { " / \($0)" } ?? ""), accent: true)
+                    Eyebrow(drill.category + " / \(session.side.label) foot" + (session.playerName.map { " / \($0)" } ?? ""), accent: true)
                     Headline(drill.name)
                 }
             }
@@ -44,8 +50,13 @@ struct ReportView: View {
                 deltaLine(prev)
             }
 
+            let bests = store.personalBests(for: session)
+            if !bests.isEmpty {
+                FlowBadges(items: bests)
+            }
+
             if !session.reps.isEmpty {
-                CoachCard(session: session)
+                CoachCard(session: session, announce: announceCoach)
             }
 
             if session.reps.isEmpty {
@@ -56,12 +67,22 @@ struct ReportView: View {
             } else {
                 pointersSection
                 metricsSection
+                ReplaySection(reps: session.reps)
                 repsSection
             }
 
             VStack(spacing: Space.sm) {
                 Button("Train again", action: onTrainAgain)
                     .buttonStyle(.tekker(.primary, fullWidth: true))
+                if let shareImage {
+                    ShareLink(
+                        item: shareImage,
+                        preview: SharePreview("\(session.drill?.name ?? "TEKKERSUP"): \(session.score)", image: shareImage)
+                    ) {
+                        Label("Share result", systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(.tekker(.ghost, fullWidth: true))
+                }
                 Button(backLabel == "Done" ? "Done" : "Back to log") { dismiss() }
                     .buttonStyle(.tekker(.ghost, fullWidth: true))
                 Button("Delete session", role: .destructive) { confirmDelete = true }
@@ -71,6 +92,9 @@ struct ReportView: View {
                     .padding(.top, Space.xs)
             }
             .padding(.top, Space.sm)
+        }
+        .task(id: session.id) {
+            shareImage = session.reps.isEmpty ? nil : ShareCard.image(shareCard)
         }
         .confirmationDialog("Delete this session?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
@@ -83,19 +107,39 @@ struct ReportView: View {
         }
     }
 
+    private var shareCard: ShareCard {
+        var stats = [ShareCard.Stat(label: "Reps", value: "\(session.reps.count)")]
+        if let top = shots.map(\.speedKmh).max() {
+            stats.append(.init(label: "Top speed", value: "\(Int(top.rounded())) km/h"))
+        }
+        if let prev = store.previous(to: session) {
+            let delta = session.score - prev.score
+            stats.append(.init(label: "vs last", value: delta > 0 ? "+\(delta)" : "\(delta)"))
+        }
+        return ShareCard(
+            eyebrow: session.drill?.category ?? "",
+            title: session.drill?.name ?? "Session",
+            score: "\(session.score)",
+            scoreLabel: "Technique score / 100",
+            stats: stats,
+            badges: store.personalBests(for: session),
+            footer: session.startedAt.formatted(date: .abbreviated, time: .omitted)
+        )
+    }
+
     private func deltaLine(_ prev: SessionRecord) -> some View {
         let delta = session.score - prev.score
         let name = session.drill?.name ?? "session"
         let text: String
         let color: Color
         if delta > 0 {
-            text = "▲ \(delta) vs your last \(name) (\(prev.score))"
+            text = "▲ \(delta) vs your last \(session.side.rawValue)-foot \(name) (\(prev.score))"
             color = Theme.neon
         } else if delta < 0 {
-            text = "▼ \(-delta) vs your last \(name) (\(prev.score))"
+            text = "▼ \(-delta) vs your last \(session.side.rawValue)-foot \(name) (\(prev.score))"
             color = Theme.warn
         } else {
-            text = "= your last \(name) (\(prev.score))"
+            text = "= your last \(session.side.rawValue)-foot \(name) (\(prev.score))"
             color = Theme.muted
         }
         return Text(text)
@@ -225,6 +269,7 @@ private struct KeyValueRow: View {
 /// AI coaching note. Fetched once per session, then saved with it.
 private struct CoachCard: View {
     let session: SessionRecord
+    var announce = false
 
     @EnvironmentObject private var store: AppStore
     @State private var error: String?
@@ -276,6 +321,7 @@ private struct CoachCard: View {
         .task(id: session.id) {
             if session.coach == nil { await load() }
         }
+        .onDisappear { coachSpeech.stopSpeaking(at: .immediate) }
     }
 
     private func load() async {
@@ -286,8 +332,35 @@ private struct CoachCard: View {
         do {
             let note = try await CoachClient.note(for: session, history: store.sessions)
             store.setCoach(note, for: session.id)
+            // The player is still out by the ball: tell them the next cue without a walk to the phone.
+            if announce, store.config.voiceCues {
+                let utterance = AVSpeechUtterance(string: "Coach says: \(note.headline). \(note.focus) Next set: \(note.nextSet)")
+                utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 1.05
+                coachSpeech.speak(utterance)
+            }
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+/// Personal-best badges under the score.
+private struct FlowBadges: View {
+    let items: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xxs) {
+            ForEach(items, id: \.self) { item in
+                Label(item, systemImage: "trophy.fill")
+                    .font(Typo.font(Typo.micro, .black))
+                    .textCase(.uppercase)
+                    .foregroundStyle(Color.black)
+                    .padding(.horizontal, Space.xs)
+                    .padding(.vertical, Space.xxs)
+                    .background(Theme.neon)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Personal bests: " + items.joined(separator: ", "))
     }
 }

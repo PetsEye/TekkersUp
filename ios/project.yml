@@ -7,6 +7,10 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+packages:
+  Supabase:
+    url: https://github.com/supabase/supabase-swift
+    from: "2.20.0"
 targets:
   TekkerSup:
     type: application
@@ -14,6 +18,9 @@ targets:
     deploymentTarget: "17.0"
     sources:
       - path: TekkerSup
+    dependencies:
+      - package: Supabase
+        product: Supabase
     info:
       path: TekkerSup/Info.plist
       properties:
@@ -29,6 +36,10 @@ targets:
         # AI coach endpoint. localhost works in the Simulator (served by `npm run dev`); on a phone use
         # your Mac's LAN address or the deployed Worker URL.
         CoachAPIURL: http://localhost:5173/api/coach
+        # Cloud accounts and sync. Leave both empty to run with on-device accounts only.
+        # The anon key is public by design; row-level security protects the data.
+        SupabaseURL: ""
+        SupabaseAnonKey: ""
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
     settings:

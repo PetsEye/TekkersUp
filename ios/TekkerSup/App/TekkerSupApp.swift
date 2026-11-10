@@ -5,6 +5,7 @@ import UIKit
 struct TekkerSupApp: App {
     @StateObject private var account = AccountStore()
     @StateObject private var store = AppStore()
+    @StateObject private var sync = CloudSync()
 
     init() {
         AppAppearance.apply()
@@ -15,6 +16,7 @@ struct TekkerSupApp: App {
             RootView()
                 .environmentObject(account)
                 .environmentObject(store)
+                .environmentObject(sync)
                 .preferredColorScheme(.dark)
                 .tint(Theme.neon)
         }

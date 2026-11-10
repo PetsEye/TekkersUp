@@ -253,6 +253,20 @@ struct BattleView: View {
                         phase = .handoffA
                     }
                     .buttonStyle(.tekker(.primary, fullWidth: true))
+                    if let image = ShareCard.image(ShareCard(
+                        eyebrow: "Battle / \(drill.name)",
+                        title: winner.map { "\($0) wins" } ?? "Draw",
+                        score: "\(recA.score)–\(recB.score)",
+                        scoreLabel: "\(a) vs \(b)",
+                        stats: [.init(label: a, value: "\(recA.score)"), .init(label: b, value: "\(recB.score)")],
+                        badges: [],
+                        footer: Date().formatted(date: .abbreviated, time: .omitted)
+                    )) {
+                        ShareLink(item: image, preview: SharePreview("TEKKERSUP battle", image: image)) {
+                            Label("Share result", systemImage: "square.and.arrow.up")
+                        }
+                        .buttonStyle(.tekker(.ghost, fullWidth: true))
+                    }
                     Button("Change players or drill") { phase = .setup }
                         .buttonStyle(.tekker(.ghost, fullWidth: true))
                     Button("Done", action: onExit)

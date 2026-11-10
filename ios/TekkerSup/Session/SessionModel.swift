@@ -5,6 +5,10 @@ import SwiftUI
 private let shotMatchMs = 3000.0
 private let defaultAspect = 9.0 / 16.0
 private let countdownSeconds = 3
+/// An open set ends by itself this long after the last rep, so the player never has to walk back to the phone.
+private let idleEndMs = 20_000.0
+/// A set with no reps at all is stopped after this long.
+private let noRepStopMs = 60_000.0
 
 /// Live session state. Camera frames arrive here on the main actor after pose processing.
 @MainActor
@@ -34,6 +38,8 @@ final class SessionModel: ObservableObject {
     @Published private(set) var aspect = defaultAspect
     /// Seconds left before recording starts, so the player can walk from the phone to the ball.
     @Published private(set) var countdown: Int?
+    /// Camera-setup check, updated while no set is running.
+    @Published private(set) var framing: Framing?
     /// Spoken cues; the view keeps this in sync with the user's setting.
     var voiceCues = true
     private let speech = AVSpeechSynthesizer()
@@ -48,6 +54,18 @@ final class SessionModel: ObservableObject {
     private var startedAt = Date()
     private var started = false
     private var countdownTask: Task<Void, Never>?
+    /// Solo sets: reps per set chosen by the player (0 = open). Ignored when shotTarget is set.
+    @Published var repTarget = 0
+    private var lastActivity = 0.0
+    private var needsActivityStamp = false
+    private var ring: [[Double]] = []
+    private var replayCapture: (index: Int, frames: [[Double]], until: Double)?
+    private var lastFrameAt = 0.0
+
+    /// Reps that end the set: the battle's shot count, or the player's own target.
+    var target: Int? {
+        shotTarget ?? (repTarget > 0 ? repTarget : nil)
+    }
 
     init(
         drill: Drill,
@@ -145,6 +163,9 @@ final class SessionModel: ObservableObject {
         pendingShots = []
         tracker = goal.map { ShotTracker(goal: $0) }
         detector.reset()
+        ring = []
+        replayCapture = nil
+        needsActivityStamp = true
         startedAt = Date()
         recording = true
     }
@@ -173,12 +194,42 @@ final class SessionModel: ObservableObject {
 
         let metrics = measureFrame(frame.pose, kicking: side)
         live = metrics
+        if !recording {
+            let check = Framing.check(frame.pose)
+            if check != framing { framing = check }
+        }
 
-        if recording, var rep = detector.push(metrics) {
-            rep.t = frame.time
-            reps.append(rep)
-            say(repCue(rep))
-            attachShots()
+        if recording {
+            if needsActivityStamp {
+                lastActivity = frame.time
+                needsActivityStamp = false
+            }
+            // Replay: keep a short rolling window of skeleton frames, and extend it a little past each strike.
+            if !frame.pose.isEmpty, frame.time - lastFrameAt >= Replay.frameMs {
+                lastFrameAt = frame.time
+                let flat = Replay.frame(from: frame.pose)
+                ring.append(flat)
+                if ring.count > Replay.preFrames { ring.removeFirst() }
+                replayCapture?.frames.append(flat)
+            }
+            if let c = replayCapture, frame.time >= c.until { flushCapture() }
+
+            if var rep = detector.push(metrics) {
+                flushCapture()
+                rep.t = frame.time
+                reps.append(rep)
+                replayCapture = (rep.index, ring, frame.time + Replay.postMs)
+                lastActivity = frame.time
+                attachShots()
+
+                let left = target.map { $0 - reps.count }
+                let cue = repCue(rep)
+                if let left, left <= 0 {
+                    endSet(spokenPrefix: cue + " ")
+                    return
+                }
+                say(left == 1 ? cue + " Last one." : cue)
+            }
         }
 
         if let tracker {
@@ -189,18 +240,37 @@ final class SessionModel: ObservableObject {
             }
         }
 
-        if let shotTarget, recording, reps.count >= shotTarget {
-            endSet()
+        // Open solo sets end on their own once the player stops.
+        if recording, shotTarget == nil {
+            let idle = frame.time - lastActivity
+            if !reps.isEmpty, idle > idleEndMs {
+                endSet()
+            } else if reps.isEmpty, idle > noRepStopMs {
+                recording = false
+                notice = "No reps detected, so the set was stopped. Check framing and try again."
+                say("No reps detected. Set stopped.")
+            }
         }
     }
 
-    private func endSet() {
+    /// Attaches the replay being captured to its rep.
+    private func flushCapture() {
+        guard let c = replayCapture else { return }
+        replayCapture = nil
+        if let i = reps.firstIndex(where: { $0.index == c.index }) {
+            reps[i].frames = c.frames
+        }
+    }
+
+    private func endSet(spokenPrefix: String = "") {
         recording = false
         guard !reps.isEmpty else {
             notice = "No reps detected. Check framing and try again."
             return
         }
-        say("Set complete.")
+        flushCapture()
+        reps = Replay.keepKey(reps)
+        say(spokenPrefix + "Set complete.")
         onFinish(buildSession(drill: drill, side: side, startedAt: startedAt, reps: reps, playerName: playerName))
     }
 

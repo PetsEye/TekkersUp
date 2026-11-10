@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { BookOpen, Clock, Dumbbell, Settings, type LucideIcon } from 'lucide-react';
 import { getDrill } from './lib/drills';
-import { loadConfig, loadSessions, saveConfig, saveSessions, type Config } from './lib/storage';
+import { loadConfig, loadSessions, pendingDeletes, setPendingDeletes, type Config } from './lib/storage';
+import { useCloudSync } from './lib/useCloudSync';
+import { cloudEnabled } from './lib/supabase';
+import { NewPasswordScreen } from './screens/NewPassword';
 import type { SessionRecord } from './lib/analyzer';
 import { FocusScreen } from './screens/Focus';
 import { LibraryScreen } from './screens/Library';
@@ -18,7 +21,7 @@ type View =
   | { kind: 'tab'; tab: Tab }
   | { kind: 'session'; drillId: string; from: Tab }
   | { kind: 'battle' }
-  | { kind: 'report'; sessionId: string; from: Tab };
+  | { kind: 'report'; sessionId: string; from: Tab; fresh?: boolean };
 
 const NAV: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: 'focus', label: 'Train', icon: Dumbbell },
@@ -67,9 +70,29 @@ export default function App() {
   const [config, setConfig] = useState<Config>(loadConfig);
   const [sessions, setSessions] = useState<SessionRecord[]>(loadSessions);
   const [user, setUser] = useState<string | null>(currentUser);
+  const [recovery, setRecovery] = useState(false);
+  const [planVersion, setPlanVersion] = useState(0);
 
-  useEffect(() => saveSessions(sessions), [sessions]);
-  useEffect(() => saveConfig(config), [config]);
+  // Saves to the device and, with cloud accounts on, syncs across devices.
+  const { status: syncStatus, syncNow } = useCloudSync({
+    sessions,
+    config,
+    setSessions,
+    setConfig,
+    onAuth: (email, isRecovery) => {
+      setUser(email);
+      if (isRecovery) setRecovery(true);
+    },
+    onPlanChanged: () => setPlanVersion((v) => v + 1),
+  });
+
+  if (recovery && user) {
+    return (
+      <Page>
+        <NewPasswordScreen onDone={() => setRecovery(false)} />
+      </Page>
+    );
+  }
 
   if (!user) {
     return (
@@ -90,7 +113,12 @@ export default function App() {
   const goTab = (tab: Tab) => navigate({ kind: 'tab', tab });
   const startDrill = (drillId: string, from: Tab) => navigate({ kind: 'session', drillId, from });
   const setVoice = (voiceCues: boolean) => setConfig((c) => ({ ...c, voiceCues }));
-  const deleteSession = (id: string) => setSessions((prev) => prev.filter((s) => s.id !== id));
+  /** Removes sessions here and queues the deletion for the cloud, so other devices drop them too. */
+  const removeSessions = (ids: string[]) => {
+    if (cloudEnabled) setPendingDeletes([...new Set([...pendingDeletes(), ...ids])]);
+    setSessions((prev) => prev.filter((s) => !ids.includes(s.id)));
+  };
+  const deleteSession = (id: string) => removeSessions([id]);
 
   if (view.kind === 'session') {
     return (
@@ -102,11 +130,13 @@ export default function App() {
           playerName={playerName}
           voice={config.voiceCues}
           onVoiceChange={setVoice}
+          repTarget={config.repTarget}
+          onRepTargetChange={(repTarget) => setConfig((c) => ({ ...c, repTarget }))}
           onExit={() => goTab(view.from)}
           onFinish={(record) => {
             setSessions((prev) => [record, ...prev]);
             // Replace the camera screen so "back" from the report doesn't reopen the camera.
-            navigate({ kind: 'report', sessionId: record.id, from: view.from }, { replace: true });
+            navigate({ kind: 'report', sessionId: record.id, from: view.from, fresh: true }, { replace: true });
           }}
         />
       </Page>
@@ -136,6 +166,7 @@ export default function App() {
           session={report}
           sessions={sessions}
           backLabel={view.from === 'history' ? 'Log' : 'Done'}
+          announceCoach={!!view.fresh && config.voiceCues}
           onBack={() => goTab(view.from)}
           onRetry={() => startDrill(report.drillId, view.from)}
           onCoach={(note) =>
@@ -160,8 +191,14 @@ export default function App() {
             sessions={sessions}
             playerName={playerName}
             side={config.kickingSide}
+            weeklyGoal={config.weeklyGoal}
+            planVersion={planVersion}
             onSideChange={(kickingSide) => setConfig((c) => ({ ...c, kickingSide }))}
             onStart={(drillId) => startDrill(drillId, 'focus')}
+            onStartPlanned={(drillId, repTarget) => {
+              setConfig((c) => ({ ...c, repTarget }));
+              startDrill(drillId, 'focus');
+            }}
             onOpenReport={(sessionId) => navigate({ kind: 'report', sessionId, from: 'focus' })}
             onBattle={() => navigate({ kind: 'battle' })}
           />
@@ -178,11 +215,13 @@ export default function App() {
           <ConfigScreen
             config={config}
             onChange={setConfig}
-            onClear={() => setSessions([])}
+            onClear={() => removeSessions(sessions.map((s) => s.id))}
             sessionCount={sessions.length}
             email={user}
+            sync={syncStatus}
+            onSyncNow={() => void syncNow()}
             onSignOut={() => {
-              signOut();
+              void signOut();
               setUser(null);
               navigate(HOME, { replace: true });
             }}

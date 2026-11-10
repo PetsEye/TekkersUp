@@ -6,3 +6,8 @@ compatibility_flags = ["nodejs_compat"]
 # Set the key as a secret, never here:
 #   npx wrangler secret put ANTHROPIC_API_KEY
 # Optional: [vars] COACH_MODEL = "claude-sonnet-5-5"
+
+# To require a signed-in player (recommended once accounts are on):
+# [vars]
+# SUPABASE_URL = "https://your-project.supabase.co"
+# SUPABASE_ANON_KEY = "your anon key"

@@ -34,6 +34,10 @@ struct LogView: View {
                     progressChart
                 }
 
+                if let filter, let drill = Drill.find(filter), recent.contains(where: { !$0.reps.isEmpty }) {
+                    trends(for: drill)
+                }
+
                 SectionHead("Sessions", trailing: "\(shown.count)")
                 if shown.isEmpty {
                     Text("No sessions for this drill yet.")
@@ -144,6 +148,66 @@ struct LogView: View {
         }
     }
 
+    /// One sparkline per metric: session averages oldest to newest, over a band showing the target range.
+    private func trends(for drill: Drill) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHead("Technique trends", trailing: "avg per set")
+            ForEach(drill.metrics, id: \.key) { metric in
+                let values = recent.filter { !$0.reps.isEmpty }.compactMap { session in
+                    session.summaries.first { $0.key == metric.key }?.avg
+                }
+                if let last = values.last {
+                    let ok = last >= metric.min && last <= metric.max
+                    HStack(alignment: .center, spacing: Space.sm) {
+                        VStack(alignment: .leading, spacing: Space.xxs) {
+                            Text(metric.label)
+                                .font(Typo.font(Typo.label))
+                                .foregroundStyle(Theme.body)
+                            Text("target \(formatNumber(metric.min))-\(formatNumber(metric.max))\(metric.unit)")
+                                .font(Typo.font(Typo.micro))
+                                .foregroundStyle(Theme.muted)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        Chart {
+                            RectangleMark(
+                                xStart: .value("Start", -0.5),
+                                xEnd: .value("End", Double(max(values.count - 1, 1)) + 0.5),
+                                yStart: .value("Min", metric.min),
+                                yEnd: .value("Max", metric.max)
+                            )
+                            .foregroundStyle(Theme.neon.opacity(0.14))
+                            ForEach(Array(values.enumerated()), id: \.offset) { index, value in
+                                LineMark(x: .value("Session", Double(index)), y: .value("Avg", value))
+                                    .foregroundStyle(Theme.rule)
+                                    .lineStyle(StrokeStyle(lineWidth: 1.5))
+                            }
+                            PointMark(x: .value("Session", Double(values.count - 1)), y: .value("Avg", last))
+                                .foregroundStyle(ok ? Theme.neon : Theme.warn)
+                                .symbolSize(40)
+                        }
+                        .chartYScale(domain: min(metric.min, values.min() ?? metric.min)...max(metric.max, values.max() ?? metric.max))
+                        .chartXAxis(.hidden)
+                        .chartYAxis(.hidden)
+                        .frame(width: 110, height: 40)
+                        .accessibilityHidden(true)
+
+                        Text(formatValue(last, decimals: metric.decimals, unit: metric.unit))
+                            .font(Typo.font(Typo.label))
+                            .foregroundStyle(ok ? Theme.neon : Theme.warn)
+                            .frame(width: 56, alignment: .trailing)
+                    }
+                    .padding(.vertical, Space.sm)
+                    Rule(weight: 1, color: Theme.line)
+                }
+            }
+            Text("The shaded band is the target range. The dot is your latest set.")
+                .font(Typo.font(Typo.micro))
+                .foregroundStyle(Theme.muted)
+                .padding(.top, Space.sm)
+        }
+    }
+
     private func sessionRow(_ session: SessionRecord) -> some View {
         let title = (session.drill?.name ?? "Drill") + (session.playerName.map { " / \($0)" } ?? "")
         return NavigationLink(value: session.id) {
@@ -151,7 +215,7 @@ struct LogView: View {
                 HStack(alignment: .center, spacing: Space.sm) {
                     VStack(alignment: .leading, spacing: Space.xs) {
                         Eyebrow(title, accent: true)
-                        Text("\(session.startedAt.formatted(date: .abbreviated, time: .shortened)) / \(session.reps.count) reps")
+                        Text("\(session.startedAt.formatted(date: .abbreviated, time: .shortened)) / \(session.reps.count) reps / \(session.side == .right ? "R" : "L") foot")
                             .font(Typo.font(Typo.micro))
                             .foregroundStyle(Theme.muted)
                     }

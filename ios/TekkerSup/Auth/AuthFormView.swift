@@ -20,6 +20,8 @@ struct AuthFormView: View {
     @State private var agreed = false
     @State private var updates = false
     @State private var error = ""
+    @State private var notice = ""
+    @State private var busy = false
 
     private var isRegister: Bool {
         mode == .register
@@ -35,7 +37,9 @@ struct AuthFormView: View {
             Headline(isRegister ? "Create an Account" : "Welcome Back", size: Typo.display)
 
             Text(isRegister
-                 ? "To create an account, enter your email and set a password."
+                 ? (Cloud.enabled
+                    ? "Create an account to keep your sessions safe and synced across your devices."
+                    : "To create an account, enter your email and set a password.")
                  : "Log in with your email and password to continue.")
                 .foregroundStyle(Theme.muted)
                 .lineSpacing(Space.xxs)
@@ -66,6 +70,24 @@ struct AuthFormView: View {
                 }
             }
 
+            if !isRegister && Cloud.enabled {
+                Button("Forgot password?", action: forgot)
+                    .font(Typo.font(Typo.label, .black))
+                    .foregroundStyle(Theme.neon)
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .disabled(busy)
+            }
+
+            if !notice.isEmpty {
+                Text(notice)
+                    .font(Typo.font(Typo.label))
+                    .foregroundStyle(Theme.neon)
+                    .padding(Space.sm)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(Rectangle().strokeBorder(Theme.neon, lineWidth: 1))
+            }
+
             if !error.isEmpty {
                 Text(error)
                     .font(Typo.font(Typo.label))
@@ -75,8 +97,9 @@ struct AuthFormView: View {
                     .overlay(Rectangle().strokeBorder(Theme.warn, lineWidth: 1))
             }
 
-            Button(isRegister ? "Continue" : "Log In", action: submit)
+            Button(busy ? "Please wait…" : (isRegister ? "Continue" : "Log In"), action: submit)
                 .buttonStyle(.tekker(.primary, fullWidth: true))
+                .disabled(busy)
 
             Text("Or")
                 .font(Typo.font(Typo.label).italic())
@@ -143,13 +166,41 @@ struct AuthFormView: View {
                 return
             }
         }
-        let result = isRegister
-            ? account.register(email: trimmed, password: password)
-            : account.login(email: trimmed, password: password)
-        if let result {
-            error = result
+        busy = true
+        notice = ""
+        Task {
+            let outcome = isRegister
+                ? await account.register(email: trimmed, password: password)
+                : await account.login(email: trimmed, password: password)
+            busy = false
+            switch outcome {
+            case .ok(let email):
+                onDone(email)
+            case .failed(let message):
+                error = message
+            case .confirmEmail:
+                notice = "We sent a confirmation link to \(trimmed). Open it, then log in."
+            }
+        }
+    }
+
+    private func forgot() {
+        error = ""
+        notice = ""
+        let trimmed = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.wholeMatch(of: /\S+@\S+\.\S+/) != nil else {
+            error = "Enter your email address first, then tap \"Forgot password?\"."
             return
         }
-        onDone(trimmed.lowercased())
+        busy = true
+        Task {
+            let problem = await account.sendPasswordReset(email: trimmed)
+            busy = false
+            if let problem {
+                error = problem
+            } else {
+                notice = "If \(trimmed) has an account, a reset link is on its way."
+            }
+        }
     }
 }

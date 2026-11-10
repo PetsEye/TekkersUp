@@ -44,3 +44,45 @@ still show.
 During a set the app speaks the countdown, a short cue after each rep ("Rep 3. 62. Check plant knee."), and
 "Set complete". Toggle it in Settings or with the speaker button on the session screen. On iOS the cues play
 with the silent switch on and duck the player's music instead of stopping it.
+
+## Training features
+
+- **Set targets and auto-end.** Pick Open / 5 / 10 / 20 reps before a set. A target set ends itself on the last
+  rep; an open set ends about 20 seconds after the last rep, and a set with no reps stops after 60 seconds.
+- **Rep replay.** The report plays skeleton replays of the best and weakest rep side by side. Frames are 12 joints
+  each (`src/lib/replay.ts`, `ios/TekkerSup/Analysis/Replay.swift`); no video is stored, and only two reps per
+  session keep their frames.
+- **Weekly goal, streak and personal bests.** The Train screen shows sessions this week (Monday to Sunday) against
+  the goal set in Settings. Reports badge a best score, fastest shot, most reps or first perfect set.
+- **Share card.** "Share result" on a report or battle result renders a 4:5 image and opens the share sheet
+  (the web falls back to a PNG download).
+- **Technique trends.** Filter the Log by drill to see each metric's average per set against its target band.
+
+- **Framing check.** Before a set, live chips show whether the whole body is in frame, side-on, and at a good
+  distance (`src/lib/framing.ts`, `ios/TekkerSup/Analysis/Framing.swift`).
+- **Left and right foot.** Drill rows show the average of the last three scores per foot and the gap between them.
+  Best/Last tags and the report's "vs last" compare the same foot.
+- **Coach note read aloud.** When a set has just finished and spoken cues are on, the AI coach note is spoken as
+  soon as it arrives.
+
+## AI weekly plan
+
+"Build my plan" on the Train screen calls `POST /api/plan` (same server and key as the coach). It sends, per drill,
+the session count, last and best score, days since last trained and the latest metric averages, and gets back one
+session per weekly-goal slot with a drill, rep target, focus and cue. Sessions tick off as matching drills are
+trained, and "Start session N" opens the drill with that rep target. The plan is stored on the device.
+
+## Accounts and sync (Supabase)
+
+Without configuration the apps use on-device accounts, as before. To turn on cloud accounts and sync:
+
+1. Create a project at supabase.com and run `supabase/schema.sql` in its SQL editor.
+2. Web: set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` (see `.env.example`).
+3. iOS: set `SupabaseURL` and `SupabaseAnonKey` in `ios/project.yml`, then run `xcodegen generate`.
+4. Coach server: set `SUPABASE_URL` and `SUPABASE_ANON_KEY` so only signed-in players can call it.
+5. In Supabase > Authentication > URL Configuration, set the Site URL to the web app's address, so
+   confirmation and password-reset links land there.
+
+Sessions merge by id across devices (deletes sync too); settings and the weekly plan are last write wins.
+Code: `src/lib/sync.ts`, `src/lib/useCloudSync.ts`, `ios/TekkerSup/Store/CloudSync.swift`.
+Sessions already on a device are uploaded to the first account that signs in there.

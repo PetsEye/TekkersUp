@@ -1424,3 +1424,339 @@ h2 {
     opacity: 1;
   }
 }
+
+.target-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.target-row .chips {
+  padding: 0;
+}
+
+/* ---- Rep replay ---- */
+
+.replay {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.replay.single {
+  grid-template-columns: minmax(0, 220px);
+}
+
+.replay-clip {
+  margin: 0;
+  border: 1px solid var(--line);
+  background: #0a0a0b;
+}
+
+.replay-clip canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.replay-clip figcaption {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+}
+
+/* ---- Weekly goal, streak, personal bests ---- */
+
+.week {
+  margin-top: 14px;
+}
+
+.week-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.week-head .mono {
+  color: var(--neon);
+}
+
+.week-bar {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.week-bar span {
+  flex: 1;
+  height: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.week-bar span.on {
+  border-color: var(--neon);
+  background: var(--neon);
+}
+
+.seg.seg-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.pb-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.pb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  background: var(--neon);
+  color: #000;
+  font-size: 12px;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+/* ---- AI weekly plan ---- */
+
+.plan-card {
+  margin-top: 18px;
+  padding: 16px;
+  border: 1px solid var(--neon);
+  background: var(--panel);
+}
+
+.plan-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.plan-head .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.plan-head .link {
+  font-size: 12px;
+  text-transform: uppercase;
+}
+
+.plan-card p {
+  margin: 8px 0 0;
+  color: #c9c9ce;
+  line-height: 1.5;
+  font-size: 14px;
+}
+
+.plan-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.plan-list li {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.plan-list li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.plan-num {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.plan-list strong {
+  display: block;
+  font-size: 14px;
+  text-transform: uppercase;
+}
+
+.plan-meta {
+  font-size: 12px;
+}
+
+.plan-list li.next {
+  color: var(--text);
+}
+
+.plan-list li.next .plan-num {
+  border-color: var(--neon);
+  color: var(--neon);
+}
+
+.plan-list li.done .plan-num {
+  border-color: var(--neon);
+  background: var(--neon);
+  color: #000;
+}
+
+.plan-list li.done strong {
+  text-decoration: line-through;
+}
+
+.plan-list .btn {
+  margin-top: 10px;
+}
+
+.replay-clip figcaption {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+/* ---- Technique trends ---- */
+
+.trend-row {
+  display: grid;
+  grid-template-columns: 1fr auto 64px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.trend-row > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.trend-label {
+  font-size: 14px;
+}
+
+.trend-row strong {
+  text-align: right;
+  font-weight: 500;
+}
+
+.trend-band {
+  fill: rgba(198, 255, 61, 0.14);
+}
+
+.trend-line {
+  fill: none;
+  stroke: var(--rule);
+  stroke-width: 1.5;
+}
+
+.trend-dot.ok {
+  fill: var(--neon);
+}
+
+.trend-dot.bad {
+  fill: var(--warn);
+}
+
+/* ---- Framing check ---- */
+
+.framing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.framing span {
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.framing span::before {
+  margin-right: 6px;
+}
+
+.framing .ok {
+  border-color: var(--neon);
+  color: var(--neon);
+}
+
+.framing .ok::before {
+  content: '✓';
+}
+
+.framing .bad {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.framing .bad::before {
+  content: '!';
+}
+
+/* ---- Left / right foot ---- */
+
+.feet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.feet .on {
+  color: var(--neon);
+}
+
+.feet-note {
+  font-family: 'Helvetica Neue', Helvetica, Arial, system-ui, sans-serif;
+  font-style: italic;
+}
+
+/* ---- Accounts ---- */
+
+.auth-notice {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--neon);
+  color: var(--neon);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.forgot {
+  align-self: flex-end;
+  font-size: 13px;
+}
+
+.card .sync-line {
+  font-size: 13px;
+}
+
+.card .sync-line.bad {
+  color: var(--warn);
+}

@@ -1,3 +1,4 @@
+import { apiHeaders } from './supabase';
 import type { CoachNote, SessionRecord } from './analyzer';
 
 /** Same-origin in dev (Vite serves it); set VITE_COACH_URL when the API is deployed elsewhere. */
@@ -45,7 +46,7 @@ export function coachRequest(session: SessionRecord, sessions: SessionRecord[]) 
 export async function fetchCoachNote(session: SessionRecord, sessions: SessionRecord[]): Promise<CoachNote> {
   const res = await fetch(COACH_URL, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: await apiHeaders(),
     body: JSON.stringify(coachRequest(session, sessions)),
   });
   const data = (await res.json().catch(() => ({}))) as { note?: CoachNote; error?: string };

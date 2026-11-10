@@ -28,6 +28,8 @@ struct MainTabView: View {
     @State private var libraryPath: [UUID] = []
     @State private var logPath: [UUID] = []
     @State private var cover: SessionCover?
+    /// The report for a set that just finished: its coach note is read aloud when it arrives.
+    @State private var freshReport: UUID?
 
     var body: some View {
         TabView(selection: $tab) {
@@ -71,6 +73,7 @@ struct MainTabView: View {
                     playerName: account.playerName,
                     onFinish: { record in
                         store.add([record])
+                        freshReport = record.id
                         self.cover = nil
                         // Open the report on the tab the set was started from.
                         setPath([record.id], for: origin)
@@ -94,6 +97,7 @@ struct MainTabView: View {
             ReportView(
                 session: session,
                 backLabel: origin == .log ? "Log" : "Done",
+                announceCoach: id == freshReport,
                 onTrainAgain: { cover = .solo(drill, from: origin) }
             )
         } else {

@@ -23,6 +23,8 @@ export interface RepResult {
   score: number;
   t?: number;
   shot?: { speedKmh: number; onTarget: boolean };
+  /** Skeleton replay frames (see lib/replay.ts). Only kept for the best and weakest rep. */
+  frames?: number[][];
 }
 
 export interface MetricSummary {
@@ -197,7 +199,8 @@ export function buildSession(drill: Drill, side: Side, startedAt: number, reps: 
   }
 
   return {
-    id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    // A UUID, so the same session has the same id on the web, on iOS and in the cloud.
+    id: crypto.randomUUID(),
     drillId: drill.id,
     side,
     startedAt,
