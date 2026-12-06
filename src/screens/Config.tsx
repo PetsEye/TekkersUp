@@ -11,6 +11,9 @@ interface Props {
   email: string;
   sync: SyncStatus;
   onSyncNow: () => void;
+  pro: boolean;
+  onOpenCoach: () => void;
+  onDeactivatePro: () => void;
   onSignOut: () => void;
 }
 
@@ -36,7 +39,19 @@ export function SideToggle({ side, onChange }: { side: Side; onChange: (side: Si
   );
 }
 
-export function ConfigScreen({ config, onChange, onClear, sessionCount, email, sync, onSyncNow, onSignOut }: Props) {
+export function ConfigScreen({
+  config,
+  onChange,
+  onClear,
+  sessionCount,
+  email,
+  sync,
+  onSyncNow,
+  pro,
+  onOpenCoach,
+  onDeactivatePro,
+  onSignOut,
+}: Props) {
   return (
     <>
       <header>
@@ -47,6 +62,23 @@ export function ConfigScreen({ config, onChange, onClear, sessionCount, email, s
           Settings
         </h1>
       </header>
+
+      <div className="card">
+        <span className="eyebrow accent-text">Player Pro</span>
+        <p>
+          {pro
+            ? 'Active on this device. AI coach chat, custom drill schematics and saved drills are unlocked.'
+            : 'Chat with the AI coach and turn the conversation into a drawn drill for $20 per month.'}
+        </p>
+        <button className="btn primary small" style={{ marginTop: 14 }} onClick={onOpenCoach}>
+          {pro ? 'Open Coach' : 'See Pro'}
+        </button>
+        {pro && (
+          <button className="link" style={{ display: 'block', marginTop: 12 }} onClick={onDeactivatePro}>
+            Turn off preview access
+          </button>
+        )}
+      </div>
 
       <div className="card">
         <span className="eyebrow accent-text">Kicking foot</span>

@@ -256,7 +256,7 @@ struct BattleView: View {
                     if let image = ShareCard.image(ShareCard(
                         eyebrow: "Battle / \(drill.name)",
                         title: winner.map { "\($0) wins" } ?? "Draw",
-                        score: "\(recA.score)–\(recB.score)",
+                        score: "\(recA.score)- \(recB.score)",
                         scoreLabel: "\(a) vs \(b)",
                         stats: [.init(label: a, value: "\(recA.score)"), .init(label: b, value: "\(recB.score)")],
                         badges: [],

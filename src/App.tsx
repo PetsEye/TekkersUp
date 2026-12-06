@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { BookOpen, Clock, Dumbbell, Settings, type LucideIcon } from 'lucide-react';
+import { BookOpen, Clock, Dumbbell, Settings, Sparkles, type LucideIcon } from 'lucide-react';
 import { getDrill } from './lib/drills';
 import { loadConfig, loadSessions, pendingDeletes, setPendingDeletes, type Config } from './lib/storage';
 import { useCloudSync } from './lib/useCloudSync';
@@ -14,9 +14,11 @@ import { SessionScreen } from './screens/Session';
 import { ReportScreen } from './screens/Report';
 import { BattleScreen } from './screens/Battle';
 import { AuthFlow } from './screens/AuthFlow';
+import { CoachScreen } from './screens/Coach';
 import { currentUser, signOut } from './lib/auth';
+import { activatePro, deactivatePro, isPro } from './lib/pro';
 
-type Tab = 'focus' | 'library' | 'history' | 'config';
+type Tab = 'focus' | 'coach' | 'library' | 'history' | 'config';
 type View =
   | { kind: 'tab'; tab: Tab }
   | { kind: 'session'; drillId: string; from: Tab }
@@ -25,6 +27,7 @@ type View =
 
 const NAV: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: 'focus', label: 'Train', icon: Dumbbell },
+  { id: 'coach', label: 'Coach', icon: Sparkles },
   { id: 'library', label: 'Library', icon: BookOpen },
   { id: 'history', label: 'Log', icon: Clock },
   { id: 'config', label: 'Settings', icon: Settings },
@@ -72,6 +75,7 @@ export default function App() {
   const [user, setUser] = useState<string | null>(currentUser);
   const [recovery, setRecovery] = useState(false);
   const [planVersion, setPlanVersion] = useState(0);
+  const [pro, setPro] = useState(isPro);
 
   // Saves to the device and, with cloud accounts on, syncs across devices.
   const { status: syncStatus, syncNow } = useCloudSync({
@@ -203,6 +207,19 @@ export default function App() {
             onBattle={() => navigate({ kind: 'battle' })}
           />
         )}
+        {tab === 'coach' && (
+          <CoachScreen
+            pro={pro}
+            sessions={sessions}
+            side={config.kickingSide}
+            weeklyGoal={config.weeklyGoal}
+            onActivatePro={() => {
+              activatePro('preview');
+              setPro(true);
+            }}
+            onStartDrill={(drillId) => startDrill(drillId, 'coach')}
+          />
+        )}
         {tab === 'library' && <LibraryScreen onStart={(drillId) => startDrill(drillId, 'library')} />}
         {tab === 'history' && (
           <HistoryScreen
@@ -220,6 +237,12 @@ export default function App() {
             email={user}
             sync={syncStatus}
             onSyncNow={() => void syncNow()}
+            pro={pro}
+            onOpenCoach={() => goTab('coach')}
+            onDeactivatePro={() => {
+              deactivatePro();
+              setPro(false);
+            }}
             onSignOut={() => {
               void signOut();
               setUser(null);

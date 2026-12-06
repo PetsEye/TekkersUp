@@ -407,9 +407,313 @@ export async function handlePlan(request: Request, env: CoachEnv): Promise<Respo
   return json({ plan });
 }
 
-/** Routes /api/coach and /api/plan. Returns null for any other path. */
+// ---- Player chat and drill design ----
+
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface ChatContext {
+  side: 'left' | 'right';
+  weeklyGoal: number;
+  recent: { drillId: string; daysAgo: number; score: number }[];
+  weakest: string[];
+}
+
+export interface SchematicPoint {
+  x: number;
+  y: number;
+}
+
+export interface DrillSchematic {
+  view: 'half' | 'full';
+  goals: 'none' | 'one' | 'two';
+  cones: SchematicPoint[];
+  players: (SchematicPoint & { label: string; team: 'a' | 'b' })[];
+  balls: SchematicPoint[];
+  zones: (SchematicPoint & { w: number; h: number; label: string })[];
+  arrows: { points: SchematicPoint[]; style: 'run' | 'pass' | 'shot' | 'dribble'; label: string }[];
+  labels: (SchematicPoint & { text: string })[];
+}
+
+export interface DrillBlueprint {
+  name: string;
+  objective: string;
+  category: string;
+  players: number;
+  durationMin: number;
+  equipment: string[];
+  trackedDrillId: string;
+  setup: DrillSchematic;
+  steps: string[];
+  coachingPoints: string[];
+  reps: string;
+}
+
+interface ChatRequest {
+  messages: ChatMessage[];
+  context: ChatContext;
+}
+
+const point = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['x', 'y'],
+  properties: { x: { type: 'number' }, y: { type: 'number' } },
+} as const;
+
+const CHAT_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['reply', 'hasDrill', 'drill'],
+  properties: {
+    reply: {
+      type: 'string',
+      description: 'The coach reply. Short, direct, second person. One or two short paragraphs. No em dashes.',
+    },
+    hasDrill: {
+      type: 'boolean',
+      description: 'True when you designed or changed a drill in this reply, so the app should draw it.',
+    },
+    drill: {
+      type: 'object',
+      additionalProperties: false,
+      required: [
+        'name',
+        'objective',
+        'category',
+        'players',
+        'durationMin',
+        'equipment',
+        'trackedDrillId',
+        'setup',
+        'steps',
+        'coachingPoints',
+        'reps',
+      ],
+      properties: {
+        name: { type: 'string', description: 'Drill name, 2 to 5 words.' },
+        objective: { type: 'string', description: 'What the drill trains, one sentence.' },
+        category: { type: 'string', description: 'Two word category, e.g. Finishing, First touch, Pressing.' },
+        players: { type: 'integer', minimum: 1, maximum: 22 },
+        durationMin: { type: 'integer', minimum: 3, maximum: 90 },
+        equipment: { type: 'array', items: { type: 'string' } },
+        trackedDrillId: {
+          type: 'string',
+          enum: [...DRILLS.map((d) => d.id), ''],
+          description: 'The catalog drill whose camera scoring fits best, or an empty string when none fits.',
+        },
+        setup: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['view', 'goals', 'cones', 'players', 'balls', 'zones', 'arrows', 'labels'],
+          properties: {
+            view: { type: 'string', enum: ['half', 'full'] },
+            goals: { type: 'string', enum: ['none', 'one', 'two'] },
+            cones: { type: 'array', items: point },
+            players: {
+              type: 'array',
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['x', 'y', 'label', 'team'],
+                properties: {
+                  x: { type: 'number' },
+                  y: { type: 'number' },
+                  label: { type: 'string' },
+                  team: { type: 'string', enum: ['a', 'b'] },
+                },
+              },
+            },
+            balls: { type: 'array', items: point },
+            zones: {
+              type: 'array',
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['x', 'y', 'w', 'h', 'label'],
+                properties: {
+                  x: { type: 'number' },
+                  y: { type: 'number' },
+                  w: { type: 'number' },
+                  h: { type: 'number' },
+                  label: { type: 'string' },
+                },
+              },
+            },
+            arrows: {
+              type: 'array',
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['points', 'style', 'label'],
+                properties: {
+                  points: { type: 'array', items: point },
+                  style: { type: 'string', enum: ['run', 'pass', 'shot', 'dribble'] },
+                  label: { type: 'string' },
+                },
+              },
+            },
+            labels: {
+              type: 'array',
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['x', 'y', 'text'],
+                properties: { x: { type: 'number' }, y: { type: 'number' }, text: { type: 'string' } },
+              },
+            },
+          },
+        },
+        steps: { type: 'array', items: { type: 'string' } },
+        coachingPoints: { type: 'array', items: { type: 'string' } },
+        reps: { type: 'string', description: 'Sets and reps or a time block, e.g. 4 sets of 6 shots each side.' },
+      },
+    },
+  },
+} as const;
+
+const CHAT_SYSTEM = `You are Coach, the AI inside TEKKERSUP, a soccer technique app.
+You have two jobs. Answer the player's question like a good grassroots coach: direct, warm, specific, no jargon.
+When the player wants a drill, design one and draw it by filling in the drill setup.
+
+Drawing rules:
+- Coordinates are normalized: x 0 is the left touchline and 1 the right, y 0 the top and 1 the bottom.
+- Keep every element between 0.05 and 0.95.
+- On a half pitch the attacking goal is at the right edge. Put one goal there when the drill finishes at goal.
+- Mark players with a short label such as ST, CM, DEF or 1. Team a is the player or attacking team, team b is the opponent.
+- Use arrows to show movement. style run is a run without the ball, pass is a pass, shot is a shot, dribble is a dribble.
+- Use zones for areas such as a scoring zone or a pressing box, with a short label.
+- Keep the drawing readable: at most 8 cones, 6 players, 4 zones and 6 arrows. Do not overlap labels.
+- Give every arrow at least two points.
+
+Camera tracking:
+- If the drill is close to a catalog drill, set trackedDrillId to its id so the phone can score the player's technique. Otherwise use an empty string.
+- Catalog drills:
+${DRILLS.map((d) => `  ${d.id}: ${d.name} (${d.category})`).join('\n')}
+
+Return hasDrill false for a question that does not design or change a drill, and still fill drill with an empty or simple placeholder object.
+Prefer one clear drill per reply. If the player asks for a whole session, design one drill and suggest the next step in the reply.
+Write in the player's language. Never use em dashes or en dashes. Never diagnose pain or injury: suggest seeing a physio for pain.`;
+
+function parseChatRequest(raw: unknown): ChatRequest | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (!Array.isArray(r.messages) || r.messages.length === 0 || r.messages.length > 20) return null;
+
+  const messages: ChatMessage[] = [];
+  for (const m of r.messages) {
+    const role = m?.role === 'assistant' ? 'assistant' : m?.role === 'user' ? 'user' : null;
+    const content = typeof m?.content === 'string' ? m.content.trim().slice(0, 2000) : '';
+    if (!role || !content) return null;
+    messages.push({ role, content });
+  }
+  if (messages[messages.length - 1].role !== 'user') return null;
+
+  const c = r.context && typeof r.context === 'object' ? (r.context as Record<string, unknown>) : {};
+  if (c.side !== 'left' && c.side !== 'right') return null;
+  const weeklyGoal = num(c.weeklyGoal, 1, 7);
+  if (weeklyGoal === null) return null;
+
+  const recent: ChatContext['recent'] = [];
+  if (Array.isArray(c.recent)) {
+    for (const h of c.recent.slice(0, 8)) {
+      const drillId = typeof h?.drillId === 'string' && DRILLS.some((d) => d.id === h.drillId) ? h.drillId : null;
+      const daysAgo = num(h?.daysAgo, 0, 10_000);
+      const score = num(h?.score, 0, 100);
+      if (!drillId || daysAgo === null || score === null) return null;
+      recent.push({ drillId, daysAgo: Math.round(daysAgo), score: Math.round(score) });
+    }
+  }
+
+  const weakest: string[] = [];
+  if (Array.isArray(c.weakest)) {
+    for (const w of c.weakest.slice(0, 8)) {
+      if (typeof w === 'string' && w.trim()) weakest.push(w.trim().slice(0, 80));
+    }
+  }
+
+  return { messages, context: { side: c.side, weeklyGoal: Math.round(weeklyGoal), recent, weakest } };
+}
+
+function buildChatPrompt(req: ChatRequest): string {
+  const { context } = req;
+  const history = context.recent.length
+    ? context.recent.map((r) => {
+        const drill = DRILLS.find((d) => d.id === r.drillId)!;
+        return `- ${drill.name}: score ${r.score}, ${r.daysAgo === 0 ? 'today' : `${r.daysAgo} days ago`}`;
+      }).join('\n')
+    : 'No sessions yet.';
+
+  const transcript = req.messages
+    .map((m) => `${m.role === 'user' ? 'Player' : 'Coach'}: ${m.content}`)
+    .join('\n\n');
+
+  return `<player>
+Kicks with the ${context.side} foot. Wants ${context.weeklyGoal} sessions a week.
+Weakest metrics from recent sets: ${context.weakest.length ? context.weakest.join(', ') : 'not measured yet'}.
+Recent sessions:
+${history}
+</player>
+
+<conversation>
+${transcript}
+</conversation>
+
+Reply to the player's latest message. If it asks for a drill, design it and draw it.`;
+}
+
+export async function handleChat(request: Request, env: CoachEnv): Promise<Response> {
+  const read = await readBody(request, env);
+  if (read instanceof Response) return read;
+  const req = parseChatRequest(read.body);
+  if (!req) return json({ error: 'Invalid chat request' }, 400);
+
+  const result = await askClaude<{ reply: string; hasDrill: boolean; drill: DrillBlueprint }>(
+    env,
+    CHAT_SYSTEM,
+    buildChatPrompt(req),
+    CHAT_SCHEMA,
+  );
+  if (result instanceof Response) return result;
+
+  const { reply, hasDrill, drill } = result.value;
+  // Never trust coordinates outside the pitch, even with a schema.
+  if (drill?.setup) {
+    const clamp = (n: number) => Math.min(1, Math.max(0, Number.isFinite(n) ? n : 0.5));
+    const p = (q: SchematicPoint) => ({ x: clamp(q?.x), y: clamp(q?.y) });
+    drill.setup.cones = (drill.setup.cones ?? []).map(p).slice(0, 12);
+    drill.setup.balls = (drill.setup.balls ?? []).map(p).slice(0, 4);
+    drill.setup.players = (drill.setup.players ?? [])
+      .map((q) => ({ ...p(q), label: String(q.label ?? '').slice(0, 4), team: (q.team === 'b' ? 'b' : 'a') as 'a' | 'b' }))
+      .slice(0, 8);
+    drill.setup.zones = (drill.setup.zones ?? []).map((q) => ({ ...p(q), w: clamp(q.w), h: clamp(q.h), label: String(q.label ?? '').slice(0, 24) })).slice(0, 4);
+    drill.setup.arrows = (drill.setup.arrows ?? [])
+      .map((a) => ({
+        points: (a.points ?? []).map(p).slice(0, 8),
+        style: (['run', 'pass', 'shot', 'dribble'].includes(a.style) ? a.style : 'run') as 'run' | 'pass' | 'shot' | 'dribble',
+        label: String(a.label ?? '').slice(0, 20),
+      }))
+      .filter((a) => a.points.length >= 2)
+      .slice(0, 6);
+    drill.setup.labels = (drill.setup.labels ?? []).map((q) => ({ ...p(q), text: String(q.text ?? '').slice(0, 24) })).slice(0, 6);
+    drill.steps = (drill.steps ?? []).slice(0, 8);
+    drill.coachingPoints = (drill.coachingPoints ?? []).slice(0, 6);
+    drill.equipment = (drill.equipment ?? []).slice(0, 8);
+  }
+
+  return json({
+    reply: reply.slice(0, 4000),
+    hasDrill: hasDrill === true,
+    drill: hasDrill === true ? drill : null,
+  });
+}
+
+/** Routes /api/coach, /api/plan and /api/chat. Returns null for any other path. */
 export function route(pathname: string): ((request: Request, env: CoachEnv) => Promise<Response>) | null {
   if (pathname === '/api/coach') return handleCoach;
   if (pathname === '/api/plan') return handlePlan;
+  if (pathname === '/api/chat') return handleChat;
   return null;
 }

@@ -2,6 +2,7 @@ import SwiftUI
 
 enum MainTab: Hashable {
     case focus
+    case coach
     case library
     case log
     case config
@@ -25,6 +26,7 @@ struct MainTabView: View {
 
     @State private var tab: MainTab = .focus
     @State private var focusPath: [UUID] = []
+    @State private var coachPath: [UUID] = []
     @State private var libraryPath: [UUID] = []
     @State private var logPath: [UUID] = []
     @State private var cover: SessionCover?
@@ -43,6 +45,13 @@ struct MainTabView: View {
             }
             .tabItem { Label("Train", systemImage: "figure.soccer") }
             .tag(MainTab.focus)
+
+            NavigationStack(path: $coachPath) {
+                CoachView(onTrain: { drill in cover = .solo(drill, from: .coach) })
+                    .navigationDestination(for: UUID.self) { id in report(id, from: .coach) }
+            }
+            .tabItem { Label("Coach", systemImage: "sparkles") }
+            .tag(MainTab.coach)
 
             NavigationStack(path: $libraryPath) {
                 LibraryView(onStart: { drill in cover = .solo(drill, from: .library) })
@@ -109,6 +118,7 @@ struct MainTabView: View {
         switch origin {
         case .library: libraryPath = path
         case .log: logPath = path
+        case .coach: coachPath = path
         default: focusPath = path
         }
     }

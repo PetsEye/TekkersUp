@@ -36,6 +36,8 @@ targets:
         # AI coach endpoint. localhost works in the Simulator (served by `npm run dev`); on a phone use
         # your Mac's LAN address or the deployed Worker URL.
         CoachAPIURL: http://localhost:5173/api/coach
+        # Player Pro: a $20/month Stripe Payment Link. Leave empty to use on-device preview access.
+        StripePaymentLink: ""
         # Cloud accounts and sync. Leave both empty to run with on-device accounts only.
         # The anon key is public by design; row-level security protects the data.
         SupabaseURL: ""

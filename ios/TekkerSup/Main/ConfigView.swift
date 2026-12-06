@@ -4,6 +4,7 @@ struct ConfigView: View {
     @EnvironmentObject private var account: AccountStore
     @EnvironmentObject private var store: AppStore
     @EnvironmentObject private var sync: CloudSync
+    @EnvironmentObject private var pro: ProStore
     @State private var confirmClear = false
 
     var body: some View {
@@ -59,6 +60,29 @@ struct ConfigView: View {
                 }
                 .tint(Theme.neon)
                 .padding(.top, Space.xs)
+            }
+            .card()
+
+            VStack(alignment: .leading, spacing: Space.sm) {
+                Eyebrow("Player Pro", accent: true)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(pro.statusLine)
+                        .foregroundStyle(pro.active ? Theme.neon : Theme.muted)
+                    Spacer()
+                    Tag(pro.active ? "Pro" : "Locked", solid: pro.active)
+                }
+                Text(pro.active
+                     ? "Coach chat and saved drill schematics are unlocked on this device."
+                     : "Coach chat and custom drill schematics are part of Player Pro at $20 / month.")
+                    .foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                if pro.isPreview {
+                    Button("Turn off preview access") {
+                        pro.deactivate()
+                    }
+                    .buttonStyle(.tekker(.ghost, fullWidth: true))
+                    .padding(.top, Space.xs)
+                }
             }
             .card()
 

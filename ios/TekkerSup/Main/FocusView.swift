@@ -287,9 +287,9 @@ struct FocusView: View {
                 return "\((mine > theirs ? other : side).label) foot \(abs(mine - theirs)) behind"
             }()
             HStack(spacing: Space.xs) {
-                Text("R \(right.map(String.init) ?? "—")")
+                Text("R \(right.map(String.init) ?? "-")")
                     .foregroundStyle(side == .right ? Theme.neon : Theme.muted)
-                Text("L \(left.map(String.init) ?? "—")")
+                Text("L \(left.map(String.init) ?? "-")")
                     .foregroundStyle(side == .left ? Theme.neon : Theme.muted)
                 Text(note).italic().foregroundStyle(Theme.muted)
             }

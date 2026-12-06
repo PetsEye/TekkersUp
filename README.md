@@ -72,6 +72,26 @@ the session count, last and best score, days since last trained and the latest m
 session per weekly-goal slot with a drill, rep target, focus and cue. Sessions tick off as matching drills are
 trained, and "Start session N" opens the drill with that rep target. The plan is stored on the device.
 
+## Player Pro and AI coach chat
+
+The Coach tab is the paid tier: $20 per month. It opens a chat with Claude that knows the player's recent scores,
+weakest metrics, kicking foot and weekly goal. The reply can include a drill, and the drill arrives as typed data:
+pitch size, goals, cone, player and ball positions, zones, arrows, steps and coaching points. The app draws that
+data with its own renderer (`src/components/DrillSchematic.tsx` on web, `DrillSchematicView.swift` on iOS). The
+model is never asked for SVG, HTML or executable code, so nothing it returns is run.
+
+- Endpoint: `POST /api/chat` in `server/coach.ts`, next to `/api/coach` and `/api/plan`. It uses the same key,
+  rate limit and optional Supabase sign-in check.
+- Chat history: the last 12 messages. Context: recent drill ids, days ago, scores and the metrics most often out
+  of range. No video, email or names are sent.
+- Saved drills: "Save drill" stores the blueprint on the device and adds it to My drills in Library. "Train with
+  camera" starts the catalog drill that the model set as `trackedDrillId`, so the camera can score technique.
+- Billing: set `VITE_STRIPE_PAYMENT_LINK` to a $20/month Stripe Payment Link. iOS reads an optional
+  `StripePaymentLink` key in `ios/project.yml`. Without a link, Pro unlocks on the device for preview and the UI
+  says so.
+- Before charging players, add a Stripe webhook and store the subscription status server-side, then check it before
+  serving `/api/chat`. The current entitlement is a local preview flag, not a payment check.
+
 ## Accounts and sync (Supabase)
 
 Without configuration the apps use on-device accounts, as before. To turn on cloud accounts and sync:

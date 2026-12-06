@@ -6,6 +6,8 @@ struct TekkerSupApp: App {
     @StateObject private var account = AccountStore()
     @StateObject private var store = AppStore()
     @StateObject private var sync = CloudSync()
+    @StateObject private var pro = ProStore()
+    @StateObject private var saved = SavedDrillStore()
 
     init() {
         AppAppearance.apply()
@@ -17,6 +19,8 @@ struct TekkerSupApp: App {
                 .environmentObject(account)
                 .environmentObject(store)
                 .environmentObject(sync)
+                .environmentObject(pro)
+                .environmentObject(saved)
                 .preferredColorScheme(.dark)
                 .tint(Theme.neon)
         }

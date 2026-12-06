@@ -70,8 +70,9 @@ export function OnboardingScreen({ primaryLabel, onPrimary, onBack, footPicker }
         <summary>About your data</summary>
         <p>
           Video is analysed on your device and never uploaded. Sessions and your account are saved in this browser.
-          Measurements come from a single camera, so they're estimates. Treat pointers as coaching guidance, not a
-          medical assessment.
+          When you use the AI coach, the numbers for your set and any messages you type are sent to the AI provider
+          to write a reply. Measurements come from a single camera, so they're estimates. Treat pointers as coaching
+          guidance, not a medical assessment.
         </p>
       </details>
 

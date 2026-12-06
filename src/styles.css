@@ -492,7 +492,7 @@ h2 {
   width: 100%;
   max-width: 480px;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   border-top: 2px solid var(--rule);
   background: #000;
   z-index: 10;
@@ -1759,4 +1759,304 @@ h2 {
 
 .card .sync-line.bad {
   color: var(--warn);
+}
+
+/* ---- Coach chat and drill schematics ---- */
+
+.coach-shell {
+  width: 100%;
+  max-width: 820px;
+  padding-bottom: 96px;
+}
+
+.coach-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.paywall {
+  max-width: 640px;
+  margin-top: 20px;
+  padding: 20px;
+  border: 2px solid var(--rule);
+  background: var(--panel);
+}
+
+.price-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 14px 0 6px;
+}
+
+.price {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 64px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--neon);
+}
+
+.price-unit {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.paywall-lead {
+  margin: 0;
+  color: #c9c9ce;
+  line-height: 1.6;
+}
+
+.pro-list {
+  display: grid;
+  gap: 10px;
+  margin: 20px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pro-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.45;
+}
+
+.pro-list svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--neon);
+}
+
+.paywall-preview {
+  display: block;
+  margin: 14px auto 0;
+}
+
+.chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 20px 0;
+}
+
+.msg {
+  max-width: 92%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.msg.assistant {
+  align-self: flex-start;
+}
+
+.msg.user {
+  align-self: flex-end;
+  border-color: var(--neon);
+  background: #1a2408;
+}
+
+.msg.wide {
+  width: 100%;
+  max-width: 100%;
+}
+
+.msg-role {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.msg.user .msg-role {
+  color: var(--neon);
+}
+
+.msg p {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.drill-design {
+  margin-top: 14px;
+  border: 2px solid var(--rule);
+  background: var(--panel);
+}
+
+.drill-design-head {
+  padding: 14px;
+}
+
+.drill-design h3 {
+  margin: 4px 0 6px;
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+
+.drill-design-head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.schematic {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-top: 2px solid var(--rule);
+  border-bottom: 1px solid var(--line);
+  background: #0b1205;
+}
+
+.design-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.drill-design .tags {
+  padding: 12px 14px 0;
+}
+
+.drill-design .section-head {
+  margin: 0;
+  padding: 12px 14px;
+}
+
+.design-steps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 14px 12px 34px;
+  color: #dcdcdc;
+  line-height: 1.6;
+}
+
+.drill-design .cues {
+  margin: 0;
+  padding: 12px 14px 12px 34px;
+}
+
+.design-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.suggestions {
+  display: grid;
+  gap: 8px;
+}
+
+.suggestion {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.suggestion:hover {
+  border-color: var(--neon);
+  color: var(--text);
+}
+
+.typing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.typing .msg-role {
+  width: 100%;
+  margin-bottom: 2px;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  background: var(--neon);
+  animation: dot-pulse 1.2s infinite;
+}
+
+.dot:nth-child(3) {
+  animation-delay: 0.2s;
+}
+
+.dot:nth-child(4) {
+  animation-delay: 0.4s;
+}
+
+@keyframes dot-pulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+.chat-input {
+  position: sticky;
+  bottom: 78px;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px;
+  border: 2px solid var(--rule);
+  background: #000;
+}
+
+.chat-input textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  resize: none;
+  outline: none;
+}
+
+.chat-input .btn {
+  padding: 12px;
+}
+
+@media (min-width: 900px) {
+  .chat-input {
+    bottom: 24px;
+  }
+
+  .paywall {
+    padding: 32px;
+  }
+
+  .coach-shell {
+    padding-bottom: 24px;
+  }
 }

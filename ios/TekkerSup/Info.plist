@@ -29,6 +29,8 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>TEKKERSUP uses the camera to track your body and the ball during drills.</string>
+	<key>StripePaymentLink</key>
+	<string></string>
 	<key>SupabaseAnonKey</key>
 	<string></string>
 	<key>SupabaseURL</key>
